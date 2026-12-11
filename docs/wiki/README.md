@@ -11,4 +11,4 @@ Last reviewed: 2026-12-11
 | [03 Architecture](03-architecture.md) | Components, data flow, schedules, safety design |
 | [04 Decisions and lessons](04-decisions-and-lessons.md) | Each decision with its reason; what went wrong |
 | [05 Runbook](05-runbook.md) | Run, test, deploy, recover |
-| 06 Metrics | Generated from git. Regenerate, never hand edit |
+| [06 Metrics](06-metrics.md) | Generated from git by the handbook's `tools/repo_metrics.py`. Regenerate, never hand edit |
