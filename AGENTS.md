@@ -36,7 +36,7 @@ gitignored in case a copy lands here.
 
 ## Test
 
-`npm test` (40 tests, no AI or network needed). Full check: `node server/server.mjs --library <scratch folder>`,
+`npm test` (41 tests, no AI or network needed). Full check: `node server/server.mjs --library <scratch folder>`,
 open http://localhost:8140, start reading, ask a question, say or click continue, and check that
 `Bible/Old Testament/01 Genesis/ch01.md` in the scratch folder gained one entry.
 

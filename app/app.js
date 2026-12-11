@@ -426,13 +426,15 @@ function closeConversation() {
 }
 
 // ---------- what the listener said ----------
-async function handle(text) {
+// said: false for commands that come from a button or the earbuds (Play), which are not the
+// listener's words and so are not shown as a bubble in the conversation.
+async function handle(text, { said = true } = {}) {
   const c = classify(text);
   if (c.kind === "empty") return;
   clearTimeout(offerTimer);
   const wasReading = state.mode === "reading";
   if (state.mode === "reading" || state.mode === "speaking") interrupt();
-  log("user", text);
+  if (said) log("user", text);
   // An answer to "ready to keep going?"
   if (state.offered) {
     state.offered = false;
@@ -632,7 +634,7 @@ function earbuds() {
   silence.loop = true;
   silence.play().catch(() => {});
   navigator.mediaSession.metadata = new MediaMetadata({ title: "Scribe", artist: state.index.title });
-  const toggle = () => (state.mode === "reading" ? interrupt() : handle("continue"));
+  const toggle = () => (state.mode === "reading" ? interrupt() : handle("continue", { said: false }));
   navigator.mediaSession.setActionHandler("play", toggle);
   navigator.mediaSession.setActionHandler("pause", toggle);
 }
@@ -1060,7 +1062,7 @@ async function getBookOf(textId, bookId) {
 async function play(id, place) {
   await openText(id, place);
   go("#read");
-  if (state.mode !== "reading") handle("continue");
+  if (state.mode !== "reading") handle("continue", { said: false });
 }
 
 function setView(view) {
@@ -1122,7 +1124,7 @@ function openSettings() {
 }
 
 // ---------- buttons ----------
-ui.play.onclick = () => (state.mode === "reading" ? interrupt() : handle("continue"));
+ui.play.onclick = () => (state.mode === "reading" ? interrupt() : handle("continue", { said: false }));
 ui.prev.onclick = () => { const r = state.mode === "reading"; stopSpeaking(); if (state.vi > 0) markVerse(state.vi - 1); if (r) read(); };
 ui.next.onclick = () => { const r = state.mode === "reading"; stopSpeaking(); if (state.vi + 1 < verses().length) markVerse(state.vi + 1); if (r) read(); };
 ui.ask.onclick = async () => {

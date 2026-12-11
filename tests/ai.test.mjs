@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { sentenceSplitter, plain, companionPrompt } from "../server/lib/ai.mjs";
+import { sentenceSplitter, plain, companionPrompt, summaryPrompt, ownUnderstanding } from "../server/lib/ai.mjs";
 import { bestParagraphs, commentaryFor } from "../server/lib/sources.mjs";
 
 test("streamed text comes out as whole sentences", () => {
@@ -56,4 +56,15 @@ test("the lookup plan is parsed from the model's one-line reply", async () => {
     { source: "catholic_encyclopedia", query: "Council of Trent" }, { source: "wikipedia", query: "Pharisees" }]);
   assert.deepEqual(parsePlan("none"), []);
   assert.equal(parsePlan("ce:A; ce:B; wp:C").length, 2);
+});
+
+test("My understanding keeps only the listener's own words", () => {
+  assert.equal(ownUnderstanding("I see now that it is God who brings me back."), "I see now that it is God who brings me back.");
+  assert.equal(ownUnderstanding("The listener did not provide a specific conclusion, but the main takeaway is grace."), "");
+  assert.equal(ownUnderstanding("The listener is exploring the meaning of soul restoration."), "");
+  assert.equal(ownUnderstanding("They didn't say what they took from it."), "");
+  assert.equal(ownUnderstanding(""), "");
+  const prompt = summaryPrompt({ index: { unit: "verse", title: "Bible" }, book: { name: "Psalms" }, chapter: 23, verse: 3 });
+  assert.match(prompt, /first person/);
+  assert.doesNotMatch(prompt, /main takeaway/);
 });
