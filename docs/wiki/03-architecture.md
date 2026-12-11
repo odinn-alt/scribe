@@ -137,6 +137,9 @@ per exchange, newest last:
 <details><summary>Conversation</summary> (the full exchange, word for word) </details>
 ```
 
+**My understanding** is only what you said you took from it, kept in the first person. If you
+did not say, the line is left out; the summary is never written about "the listener".
+
 ## Schedules
 
 None.

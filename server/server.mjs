@@ -8,7 +8,7 @@ import path from "node:path";
 import { config, ROOT, deepReady } from "./lib/config.mjs";
 import { listTexts, readIndex, readBook, textSizes, fractionAt, coverFile } from "./lib/texts.mjs";
 import { appendEntry, chapterPath, readChapterNotes, readProgress, writeProgress } from "./lib/ledger.mjs";
-import { answer, chatJson, canLookUp, companionPrompt, summaryPrompt, planLookups } from "./lib/ai.mjs";
+import { answer, chatJson, canLookUp, companionPrompt, summaryPrompt, planLookups, ownUnderstanding } from "./lib/ai.mjs";
 import { commentaryFor, lookup } from "./lib/sources.mjs";
 import { startSession, updateSession, addNoteToSession, reviewData, bookNotes } from "./lib/sessions.mjs";
 import { readGuide, guideContext, searchBook, guidePaths } from "./lib/study.mjs";
@@ -286,6 +286,8 @@ function guideState(t) {
 function pick(s) {
   const out = {};
   for (const k of ["question", "answer", "understanding", "open"]) if (typeof s[k] === "string" && s[k].trim()) out[k] = s[k].trim();
+  const own = ownUnderstanding(out.understanding);
+  if (own) out.understanding = own; else delete out.understanding;
   return out;
 }
 

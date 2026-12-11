@@ -107,6 +107,16 @@ export function companionPrompt({ index, book, chapter, verse, notes, commentary
   ].filter(Boolean).join("\n\n");
 }
 
+// "My understanding" is the listener's own conclusion. Models sometimes fill it in anyway, about
+// "the listener" or saying they gave none; those are not the listener's words, so they are dropped.
+export function ownUnderstanding(text) {
+  const s = String(text || "").trim();
+  if (!s) return "";
+  if (/\b(the|this) (listener|user|reader)\b|\b(listener|user) (did|does|has|is|was)\b/i.test(s)) return "";
+  if (/\b(did not|didn't|does not|doesn't|has not|hasn't) (say|provide|share|state|give|offer|mention)\b/i.test(s)) return "";
+  return s;
+}
+
 export function summaryPrompt({ index, book, chapter, verse }) {
   return [
     `Summarize this conversation for the listener's study notes on ${place(index, book, chapter, verse)}.`,
@@ -114,7 +124,7 @@ export function summaryPrompt({ index, book, chapter, verse }) {
     '"worth_saving": false if the listener never actually asked anything or shared a thought (for example they only said they had a question and then moved on), otherwise true.',
     '"question": what they asked, in one sentence, in their voice ("" if they only shared a thought).',
     '"answer": the substance of the answer, two to four sentences. Keep any source names that were given.',
-    '"understanding": what the listener concluded or said they took from it, in their voice; if they did not say, the main takeaway in one sentence.',
+    '"understanding": only if the listener said what they concluded or took from it: that, in the first person, close to their own words ("I see now that ..."). If they did not say, "". Never write about the listener in the third person.',
     '"open": anything left unresolved or worth following up, or "".',
     "Write plainly. No markdown.",
   ].join("\n");
