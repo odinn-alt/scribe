@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>Scribe: your reading</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="review.css">
+</head>
+<body class="review">
+<header class="r-top">
+  <div class="brand">
+    <img src="icon.svg" class="logo" alt="" width="40" height="40">
+    <div><h1 id="title">Your reading</h1><p id="edition" class="hint"></p></div>
+  </div>
+  <div id="totals" class="totals"></div>
+  <select id="textPick" class="text-pick" aria-label="Book" hidden></select>
+  <a class="link" href="./">Open the reader</a>
+</header>
+<div class="r-main">
+  <nav class="r-books">
+    <button id="recent" class="book-row"><span>Recent sessions</span></button>
+    <label class="hint"><input type="checkbox" id="showAll"> Show every book</label>
+    <div id="books"></div>
+  </nav>
+  <section id="detail" class="r-detail"></section>
+</div>
+<script type="module" src="review.js"></script>
+</body>
+</html>

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Scribe</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-view="home">
+<!-- Home: every book you are reading -->
+<section id="home" class="screen">
+  <header class="top">
+    <img src="icon.svg" class="logo" alt="" width="30" height="30">
+    <h1 class="app-title">Scribe</h1>
+    <button class="icon gear" aria-label="Settings"></button>
+  </header>
+  <div class="screen-body">
+    <h2 class="shelf-title">Your books</h2>
+    <div id="shelf" class="shelf"></div>
+    <p class="hint shelf-hint">Tip: on the computer you can drop a book file anywhere on this page.</p>
+  </div>
+</section>
+
+<!-- One book: play from where you left off, progress, chapters or books -->
+<section id="bookView" class="screen">
+  <header class="top">
+    <button id="bookBack" class="icon back" aria-label="Your books"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"/></svg></button>
+    <span class="top-title"></span>
+    <button class="icon gear" aria-label="Settings"></button>
+  </header>
+  <div class="screen-body bv">
+    <div id="bvCover" class="bv-cover"></div>
+    <h1 id="bvTitle" class="bv-title"></h1>
+    <p id="bvAuthor" class="bv-author"></p>
+    <button id="bvPlay" class="bv-play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span id="bvPlayLabel">Play</span></button>
+    <div class="bv-progress">
+      <div class="bar"><div id="bvBar" class="bar-fill"></div></div>
+      <div class="bv-meta"><span id="bvPlace"></span><span id="bvPct"></span></div>
+    </div>
+    <p id="bvGuide" class="bv-guide" hidden></p>
+    <div id="bvList"></div>
+    <button id="bvRemove" class="bv-remove" hidden>Remove from Scribe</button>
+  </div>
+</section>
+
+<header id="readerTop" class="top">
+  <button id="readerBack" class="icon back" aria-label="Back to the book"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"/></svg></button>
+  <button id="where" class="where" aria-label="Choose book and chapter">
+    <span id="bookName">Loading</span> <span id="chapNum" class="chap"></span>
+    <svg viewBox="0 0 24 24" class="chev" aria-hidden="true"><path d="M7 10l5 5 5-5z"/></svg>
+  </button>
+  <button id="openNotes" class="icon" aria-label="Notes for this chapter">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm2 16H8v-2h8zm0-4H8v-2h8zm-3-5V3.5L18.5 9z"/></svg>
+  </button>
+  <button id="openSettings" class="icon" aria-label="Settings">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.47.47 0 0 0-.47.41l-.36 2.54a7.4 7.4 0 0 0-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.870a.47.47 0 0 0 .12.61l2.03 1.58a7.3 7.3 0 0 0 0 1.88l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54a7 7 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.48.48 0 0 0-.12-.61zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg>
+  </button>
+</header>
+
+<main id="page" class="page" aria-live="off"></main>
+
+<section id="convo" class="convo" hidden>
+  <div class="convo-head">
+    <span id="convoRef" class="convo-ref"></span>
+    <button id="endSession" class="text-btn">End session</button>
+  </div>
+  <div id="heard" class="heard" aria-live="polite"></div>
+  <div id="log" class="log"></div>
+</section>
+
+<footer class="player">
+  <div class="bar"><div id="progress" class="bar-fill"></div></div>
+  <div class="now-row">
+    <span id="nowRef" class="now-ref"></span>
+    <span id="status" class="status">Ready</span>
+  </div>
+  <div class="controls">
+    <span class="spacer"></span>
+    <button id="prev" class="ctl" aria-label="Previous verse">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+    </button>
+    <button id="play" class="play" aria-label="Play">
+      <svg id="playIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+    </button>
+    <button id="next" class="ctl" aria-label="Next verse">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6zM16 6v12h2V6z"/></svg>
+    </button>
+    <button id="ask" class="ask" aria-label="Ask a question">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.720 6.23 6 6.72V21h2v-3.28c3.28-.49 6-3.31 6-6.72z"/></svg>
+      <span>Ask</span>
+    </button>
+  </div>
+</footer>
+
+<!-- Go to book and chapter -->
+<dialog id="goto" class="sheet">
+  <div class="sheet-head">
+    <button id="gotoBack" class="icon" aria-label="All books" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"/></svg>
+    </button>
+    <h2 id="gotoTitle">Choose a book</h2>
+    <button class="icon" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+  </div>
+  <div id="gotoBody" class="sheet-body"></div>
+</dialog>
+
+<!-- Add a book: a file, or a free one from Project Gutenberg -->
+<dialog id="addBook" class="sheet">
+  <div class="sheet-head">
+    <h2>Add a book</h2>
+    <button class="icon" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+  </div>
+  <div class="sheet-body">
+    <h3>From a file</h3>
+    <label id="drop" class="drop">
+      <input id="bookFile" type="file" accept=".epub,.txt,.pdf,application/epub+zip,application/pdf,text/plain" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></svg>
+      <span><b>Choose a file</b> or drop it here</span>
+      <small>EPUB works best. PDF and plain text work too.</small>
+    </label>
+    <details class="card add-names">
+      <summary>Title and author (optional)</summary>
+      <div class="field"><label for="addTitle">Title</label><input id="addTitle" type="text" placeholder="From the book"></div>
+      <div class="field"><label for="addAuthor">Author</label><input id="addAuthor" type="text" placeholder="From the book"></div>
+    </details>
+    <div id="abSection" hidden>
+      <h3>Your audiobooks</h3>
+      <p class="hint">Played with the real narrator. Scribe first copies the book to your computer and writes out its words (about an hour for a 10-hour book), then it appears on your shelf.</p>
+      <div id="abList" class="gut-results"></div>
+    </div>
+    <h3>Free books from Project Gutenberg</h3>
+    <form id="gutForm" class="gut-search">
+      <input id="gutQuery" type="search" placeholder="Title or author" enterkeyhint="search" autocomplete="off">
+      <button class="pill" type="submit">Search</button>
+    </form>
+    <div id="gutResults" class="gut-results"></div>
+    <p id="addStatus" class="add-status" role="status"></p>
+    <p class="hint">After a book is added, a large model on your computer writes its study guide, one chapter at a time. You can start listening straight away.</p>
+  </div>
+</dialog>
+
+<!-- Remove a book: asks first -->
+<dialog id="removeBook" class="confirm">
+  <h2>Remove this book?</h2>
+  <p id="removeText"></p>
+  <div class="confirm-buttons">
+    <button class="pill plain" data-close>Cancel</button>
+    <button id="removeYes" class="pill danger">Remove</button>
+  </div>
+</dialog>
+
+<!-- Notes -->
+<dialog id="notes" class="sheet">
+  <div class="sheet-head">
+    <h2 id="notesTitle">Notes</h2>
+    <button class="icon" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+  </div>
+  <div id="notesBody" class="sheet-body notes"></div>
+</dialog>
+
+<!-- Settings -->
+<dialog id="settings" class="sheet">
+  <div class="sheet-head">
+    <h2>Settings</h2>
+    <button class="icon" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+  </div>
+  <div class="sheet-body">
+    <h3>Playback</h3>
+    <div class="card">
+      <div class="field">
+        <label for="rate">Speed <output id="rateOut"></output></label>
+        <input id="rate" type="range" min="0.7" max="1.3" step="0.05">
+      </div>
+      <div class="field">
+        <label for="pause">Pauses <output id="pauseOut"></output></label>
+        <input id="pause" type="range" min="0.5" max="1.8" step="0.1">
+      </div>
+      <div class="field">
+        <label for="pitch">Pitch (phone voices only) <output id="pitchOut"></output></label>
+        <input id="pitch" type="range" min="0.8" max="1.2" step="0.05">
+      </div>
+    </div>
+    <h3>Narrator</h3>
+    <p class="hint">Tap a voice to hear it. The voices from your computer sound the most natural.</p>
+    <ul id="voices" class="voices card"></ul>
+    <h3>Talking to Scribe</h3>
+    <div class="card text">
+      <p>While it reads, just start talking: ask a question, or say "let's pause here". Say "continue" to go on.</p>
+      <p>Also: "go back", "repeat that", "where are we", "next chapter", "end session". The play button on your earbuds works too.</p>
+      <p id="micInfo" class="hint"></p>
+    </div>
+    <h3>Your notes</h3>
+    <a class="card row-link" href="review.html">
+      <span>Sessions, questions and notes<small>Book by book. Best on your computer.</small></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+    </a>
+  </div>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

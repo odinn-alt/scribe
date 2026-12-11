@@ -1,0 +1,32 @@
+/* The review page: notes and sessions, read at a desk. */
+body.review { display: block; overflow: auto; height: auto; min-height: 100%; }
+.r-top .logo { width: 40px; height: 40px; border-radius: 10px; }
+.brand { display: flex; align-items: center; gap: 14px; }
+.r-top { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 32px; padding: 22px 28px 16px; border-bottom: 1px solid var(--line); }
+.r-top h1 { font: 600 1.6rem var(--serif); margin: 0; }
+.r-top .hint { margin: 2px 0 0; }
+.r-top .link { margin-left: auto; color: var(--accent); text-decoration: none; }
+.totals { display: flex; gap: 26px; }
+.stat b { display: block; font: 600 1.35rem var(--serif); color: var(--accent); }
+.stat span { color: var(--muted); font-size: .8rem; }
+.r-main { display: grid; grid-template-columns: minmax(240px, 320px) 1fr; min-height: calc(100vh - 100px); }
+.r-books { border-right: 1px solid var(--line); padding: 14px 16px; overflow-y: auto; }
+.r-books .group-title { margin-top: 18px; }
+.book-row { width: 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 8px 10px;
+  border-radius: 10px; text-align: left; }
+.book-row:hover { background: var(--panel); }
+.book-row.cur { background: var(--panel2); color: var(--accent); }
+.book-row small { color: var(--muted); font-size: .78rem; white-space: nowrap; }
+.r-detail { padding: 22px 34px 60px; max-width: 900px; }
+.r-detail h2 { font: 600 1.5rem var(--serif); margin: 0 0 4px; }
+.r-detail h3.section { font: 600 .78rem var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin: 28px 0 10px; }
+.sessions { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.sessions td, .sessions th { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+.sessions th { color: var(--muted); font-weight: 500; font-size: .8rem; }
+.chap-notes { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 6px 20px 14px; margin: 12px 0; }
+.chap-notes h1 { font-size: 1.15rem; }
+.chap-notes.notes p { line-height: 1.6; }
+.empty-state { color: var(--muted); margin-top: 30px; }
+@media (max-width: 760px) { .r-main { grid-template-columns: 1fr; } .r-books { border-right: 0; border-bottom: 1px solid var(--line); max-height: 40vh; } }
+.text-pick { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+.chap-notes summary { cursor: pointer; color: var(--blue); padding: 10px 0; }

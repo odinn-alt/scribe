@@ -1,0 +1,33 @@
+# secrets and local settings
+.env
+*.env
+*.local.json
+*.key
+*.pem
+
+# data that never goes in git
+data/
+*.db
+*.sqlite
+
+# tooling
+__pycache__/
+.venv/
+venv/
+node_modules/
+.DS_Store
+Thumbs.db
+
+# reading notes are personal and never go in git (see AGENTS.md)
+library/
+*.ledger.md
+
+# built texts (regenerate with the scripts in texts/)
+texts/build/
+
+# local Claude preview config (machine paths)
+.claude/launch.json
+
+# Voice service (Kokoro, Whisper): environment and models are rebuilt on each machine
+voice/.venv/
+voice/models/
