@@ -10,7 +10,6 @@ Generated 2026-12-11 from branch `docs/metrics` by `tools/repo_metrics.py` in th
 | First commit | 2026-12-11 |
 | Latest commit | 2026-12-11 |
 | Days with at least one commit | 1 |
-| Commits with a Claude co-author trailer | 1 |
 | Tracked files | 61 |
 | Tracked size | 0.4 MB |
 | Lines of code (programming languages only) | 5,172 |
