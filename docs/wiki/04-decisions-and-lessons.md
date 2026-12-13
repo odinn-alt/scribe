@@ -20,6 +20,7 @@
 | 2026-12-09 | Gemini with Google Search as an opt-in provider | Best accuracy and real web search for free, but questions go to Google and there are daily limits | Making it the default |
 | 2026-12-09 | Plain Node and browser code, no frameworks or packages | Nothing to install or update; easy to read | React, Expo |
 | 2026-12-09 | Commands matched on the phone, questions sent to the AI | "Continue" and "go back" respond instantly with no AI call | Sending everything to the AI |
+| 2026-12-12 | Study guides pause while someone listens; the guide model is unloaded and the quick one preloaded | A question during a guide took 89 s against 0.5 s (one model server, one request at a time, model swap); a commenter asked about priority queues | A priority queue in front of Ollama (cannot cut into a request already running); a second model server (not enough graphics memory for both models) |
 
 ## Lessons
 
@@ -30,3 +31,4 @@
 - 2026-12-09: Haydock's note on Genesis 1:16 was longer than the size limit, so no commentary was sent at all. Fix: trim a long first note instead of stopping.
 - 2026-12-09: rapid testing got a 429 (too many requests) from Wikimedia. Fix: cache lookups, report "busy" plainly, optional `SCRIBE_CONTACT` for the client name. Test against Wikimedia slowly.
 - 2026-12-09: speech in the test browser never reported "finished", so reading stuck on verse 1. Fix: a timer per sentence.
+- 2026-12-12: rejoining every line-end hyphen in PDFs made real compounds one word, and the voice stressed them wrongly: Kokoro's "sixtyfive" was heard back by Whisper as "six to five". Fix: keep the hyphen when the book writes the word with one elsewhere, for number words, capitals and a few prefixes. Also: the first warm-up loaded the quick model with a different context size, so the first question reloaded it (12 s); the warm-up now uses the same size.

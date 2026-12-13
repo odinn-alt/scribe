@@ -43,6 +43,8 @@ export const config = {
     mode: env.SCRIBE_VOICE || "on", // "on" starts voice/service.py with the server; "off" uses the phone's own voice
     url: env.SCRIBE_VOICE_URL || `http://127.0.0.1:${env.SCRIBE_VOICE_PORT || 8142}`,
   },
+  // Study guides: a large local model, run only while nobody is listening (see guideJobs).
+  study: { model: env.SCRIBE_STUDY_MODEL || "qwen3.8:27b", quietMin: Number(env.SCRIBE_GUIDE_QUIET_MIN || 3) },
   ai: {
     provider: env.SCRIBE_AI_PROVIDER || "ollama", // "ollama", "openai" (any OpenAI-compatible endpoint) or "gemini"
     url: env.SCRIBE_AI_URL || "http://localhost:11434",

@@ -102,7 +102,9 @@ products. Quick questions stay on your computer.
 
 The book goes first on the shelf, ready to play. Its study guide is then written in the background,
 one book at a time (queue in `_jobs.json` in the library, carried on after a restart); the card
-shows "Writing study guide: n of m" until it is done. PDFs are read with Poppler's `pdftotext`
+shows "Writing study guide: n of m" until it is done. Guides pause while you listen ("Study guide
+paused while you listen") so answers stay quick, and carry on a few minutes after you stop
+(`SCRIBE_GUIDE_QUIET_MIN`). PDFs are read with Poppler's `pdftotext`
 (Git for Windows includes one; elsewhere set `SCRIBE_PDFTOTEXT`).
 
 **Remove a book:** on its book page, **Remove from Scribe** at the bottom, then confirm. Its text

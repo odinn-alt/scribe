@@ -50,11 +50,30 @@ export function cleanPdfText(text) {
   const seen = new Map();
   for (const p of pages) for (const k of new Set(edge(p).map(key))) seen.set(k, (seen.get(k) || 0) + 1);
   const repeated = new Set([...seen].filter(([k, n]) => k && pages.length >= 6 && n >= pages.length * 0.3).map(([k]) => k));
-  return pages.map((lines) => lines.filter((l) => {
+  const body = pages.map((lines) => lines.filter((l) => {
     const t = l.trim();
     return !/^(page\s*)?[0-9ivxlc]+$/i.test(t) && !repeated.has(key(l));
-  }).join("\n")).join("\n\n")
-    .replace(/([a-z])-\n\s*([a-z])/g, "$1$2");
+  }).join("\n")).join("\n\n");
+  return joinLineBreaks(body);
+}
+
+// A word broken at a line end ("trans-/port") is joined, but a word that really has a hyphen
+// ("sixty-/five") keeps it: joined, the voice stresses it wrongly ("sixtyfive" is heard as "six
+// to five"). Kept when the book itself writes it with a hyphen more often than without, when the
+// second part starts with a capital (Anglo-Saxon), when the word already has a hyphen
+// (mother-in-law), for number words and for a few prefixes that always take one (self-, well-).
+const NUMBER = /^(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)$/i;
+const DIGIT = /^(one|two|three|four|five|six|seven|eight|nine)$/i;
+const PREFIX = /^(self|well|ill|all|half|ex|great|quasi|vice)$/i;
+export function joinLineBreaks(text) {
+  const words = new Map();
+  for (const w of text.toLowerCase().match(/[a-z]+(?:-[a-z]+)*/g) || []) words.set(w, (words.get(w) || 0) + 1);
+  return text.replace(/([A-Za-z]+(?:-[A-Za-z]+)*)-[ \t]*\n\s*([A-Za-z]+)/g, (all, a, b) => {
+    const last = a.split("-").at(-1);
+    const hyphened = (words.get(`${a}-${b}`.toLowerCase()) || 0), joined = (words.get(`${a}${b}`.toLowerCase()) || 0);
+    const keep = hyphened > joined || /^[A-Z]/.test(b) || a.includes("-") || (NUMBER.test(last) && DIGIT.test(b)) || PREFIX.test(a);
+    return keep ? `${a}-${b}` : `${a}${b}`;
+  });
 }
 
 // ---------- saving it ----------
@@ -110,35 +129,54 @@ export async function fetchGutenberg(gid) {
 
 // ---------- study guide jobs ----------
 // One at a time, queued in <library>/_jobs.json so a restart carries on.
-export function guideJobs({ library, root, log = console.log }) {
+// Questions come first. Guides and answers share one local model server, which answers one
+// request at a time, so a question asked mid-guide used to wait for the chapter to finish and for
+// the big model to be swapped out (about 90 seconds). Now any sign of a listener (a question, a
+// listening session starting or reporting every 30 seconds) calls hold(): the guide being written
+// is stopped at once (finished chapters are kept), onHold frees the model server, and the queue
+// waits until nobody has been listening for `quietMs`. A session's end shortens the wait.
+export function guideJobs({ library, root, log = console.log, quietMs = 3 * 60000, endedMs = 30000,
+  onHold = () => {}, spawnGuide = (id) => spawn(process.execPath, [path.join(root, "texts", "study_book.mjs"), id, "--library", library], { stdio: "ignore", windowsHide: true }) }) {
   const file = path.join(library, "_jobs.json");
   const read = () => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return []; } };
   const write = (q) => { fs.mkdirSync(library, { recursive: true }); fs.writeFileSync(file, JSON.stringify(q)); };
-  let running = null, child = null;
-  const next = () => {
+  let running = null, child = null, heldUntil = 0, timer = null;
+  const held = () => Date.now() < heldUntil;
+  const wake = (ms) => { clearTimeout(timer); timer = setTimeout(next, ms + 50); timer.unref?.(); };
+  function next() {
     if (running) return;
+    if (held()) return wake(heldUntil - Date.now());
     const [id] = read();
     if (!id) return;
     running = id;
     log(`Study guide: writing "${id}"`);
-    child = spawn(process.execPath, [path.join(root, "texts", "study_book.mjs"), id, "--library", library], { stdio: "ignore", windowsHide: true });
+    child = spawnGuide(id);
+    const mine = child;
     const done = (why) => {
       if (running !== id) return;
       running = null; child = null;
-      log(`Study guide: "${id}" ${why}`);
-      write(read().filter((x) => x !== id));
+      if (mine.paused) log(`Study guide: "${id}" paused for a listener`);
+      else { log(`Study guide: "${id}" ${why}`); write(read().filter((x) => x !== id)); }
       next();
     };
-    const mine = child;
     process.once("exit", () => mine.kill());
     child.on("exit", (code) => done(code === 0 ? "finished" : `stopped (${code})`));
     child.on("error", (e) => done(`failed: ${e.message}`));
-  };
+  }
   return {
     add(id) { const q = read(); if (!q.includes(id)) write([...q, id]); next(); },
-    state(id) { return running === id ? "writing" : read().includes(id) ? "waiting" : null; },
+    state(id) { return running === id ? "writing" : read().includes(id) ? (held() ? "paused" : "waiting") : null; },
     // Takes a book out of the queue, stopping its guide if it is being written now.
     remove(id) { write(read().filter((x) => x !== id)); if (running === id) child?.kill(); },
+    // Someone is listening or asking: stop the guide now and keep the queue waiting.
+    hold({ ended = false } = {}) {
+      const wasHeld = held(), wasRunning = Boolean(running);
+      heldUntil = ended ? Date.now() + endedMs : Math.max(heldUntil, Date.now() + quietMs);
+      if (running && child && !child.paused) { child.paused = true; child.kill(); }
+      // Free the model server once, when the hold starts (not on every 30-second report).
+      if (!ended && (!wasHeld || wasRunning)) onHold();
+      wake(heldUntil - Date.now());
+    },
     resume: next,
   };
 }
