@@ -40,7 +40,9 @@ export async function planLookups(ai, { question, ref, history = [], index = nul
       "Reply with one line only, no other words: up to two lookups separated by ;, each as wp:Title. Reply none if the question is about what happens in the story, its characters or the text itself (the book answers those), or if no outside facts are needed.",
       "Look up only outside facts: the author, history, places, ideas or real things the story refers to. Examples: wp:Mark Twain; wp:Panem et circenses; wp:Reconstruction era.",
     ].join("\n") : [
-      "Choose reference articles to look up before answering a question during Bible reading.",
+      !index || index.id === "bible"
+        ? "Choose reference articles to look up before answering a question during Bible reading."
+        : `Choose reference articles to look up before answering a question while listening to "${index.title}" (${index.edition}). Prefer wp for it; use ce only for Christian topics.`,
       "Reply with one line only, no other words: up to two lookups separated by ;, each as ce:Title or wp:Title. Reply none if no facts are needed.",
       "ce = Catholic Encyclopedia (doctrine, saints, Church Fathers, councils, books of the Bible). wp = Wikipedia (history, places, peoples, archaeology, languages, scholarship).",
       "Titles are short article names. Examples: ce:Canon of the Holy Scriptures; wp:Pharisees; ce:St. Augustine; wp:Firmament; ce:Book of Tobias.",

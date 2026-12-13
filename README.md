@@ -25,6 +25,7 @@ opt-in setting.
 ```
 py -3 texts/build_bible.py
 py -3 texts/build_haydock.py
+py -3 texts/build_sacred.py   # optional: the Quran, Enoch and Jubilees
 npm start
 ```
 
@@ -36,7 +37,9 @@ Then open http://localhost:8140. For the phone, see the [runbook](docs/wiki/05-r
 Bible text: World English Bible (Catholic), public domain, from [eBible.org](https://ebible.org/eng-web-c/).
 Commentary: George Leo Haydock, *Haydock Catholic Bible Commentary* (1859), public domain; the
 transcription is fetched from [isidore.co](https://isidore.co/calibre/) at build time and not
-redistributed here. Lookups: [Wikipedia](https://en.wikipedia.org) and the *Catholic Encyclopedia*
+redistributed here. Also optional, all public domain: the Quran in Marmaduke Pickthall's translation
+(1930, from Project Gutenberg #16955), and R. H. Charles's Book of Enoch (1917, Project Gutenberg
+#77935) and Book of Jubilees (1917, from [Sefaria](https://www.sefaria.org)). Lookups: [Wikipedia](https://en.wikipedia.org) and the *Catholic Encyclopedia*
 (1913) on [Wikisource](https://en.wikisource.org).
 Voice: [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0) through
 [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx); listening:
