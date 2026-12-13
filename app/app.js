@@ -854,7 +854,7 @@ async function loadAudiobooks() {
     return row;
   }));
 }
-const guideLabel = (g) => (!g?.state ? "" : g.state === "writing" ? `Writing study guide: ${g.done} of ${g.total}` : "Study guide waiting its turn");
+const guideLabel = (g) => (!g?.state ? "" : g.state === "writing" ? `Writing study guide: ${g.done} of ${g.total}` : g.state === "paused" ? "Study guide paused while you listen" : "Study guide waiting its turn");
 
 // ---------- removing a book (asks first; notes are kept) ----------
 function confirmRemove(id, title) {

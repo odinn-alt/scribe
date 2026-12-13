@@ -231,7 +231,8 @@ with the same code (`server/lib/importer.mjs`):
 
 1. Reads the file (.epub, .txt or .pdf; Project Gutenberg books come as EPUB from its own search
    feed): Project Gutenberg header, footer and licence removed; PDFs through `pdftotext`, with page
-   numbers and running headers dropped; chapters found from "Chapter 1",
+   numbers and running headers dropped, a word broken at a line end joined (a real hyphenated
+   word such as "sixty-five" keeps its hyphen, judged from how the book writes it elsewhere); chapters found from "Chapter 1",
    "CHAPTER IV. Title", "Chapter Twelve" headings (a contents page is skipped because it has no
    text between headings), otherwise cut every 4000 words. EPUB: the spine's XHTML files, front
    matter skipped, `<p>` as paragraphs.
@@ -254,6 +255,20 @@ While listening to an imported book, each answer gets:
 Nothing after your position is ever in the prompt, and the prompt forbids spoilers. The phone shows
 "Chapter 3" instead of verse numbers, paragraphs as blocks, and resume lines without numbers. The
 book picker lists every text under Library; each keeps its own place.
+
+
+### Questions first
+
+Guides and answers share one local model server, which serves one request at a time. Measured
+2026-12-12: a question during a guide took 89 seconds (the chapter finished, then the 27b guide
+model was swapped out), against 0.5 seconds idle. So the guide queue (`guideJobs` in
+`server/lib/addbook.mjs`) holds whenever someone is listening: a session starting, its 30-second
+reports, or a question. The guide being written is stopped at once (finished chapters are kept),
+the guide model is unloaded and the quick model loaded with the same context size questions use.
+The queue carries on after `SCRIBE_GUIDE_QUIET_MIN` quiet minutes (default 3), or 30 seconds
+after a session ends. Measured after: 0.6 to 0.7 seconds to first words with a guide queued.
+A question asked with no session open (only from scripts) can still wait about 35 seconds while
+the model server finishes its current step.
 
 ## Audiobook mode
 

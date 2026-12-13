@@ -12,7 +12,7 @@ const opt = (name) => { const i = args.indexOf(`--${name}`); return i >= 0 ? arg
 const textId = args.find((a, i) => !a.startsWith("--") && !args[i - 1]?.startsWith("--"));
 if (!textId) { console.log("Usage: node texts/study_book.mjs <textId> [--model name] [--redo]"); process.exit(1); }
 
-const model = opt("model") || process.env.SCRIBE_STUDY_MODEL || "qwen3.8:27b";
+const model = opt("model") || config.study.model;
 const index = readIndex(config.texts, textId);
 const paths = new Map();
 for (const b of index.books) {

@@ -15,7 +15,16 @@ import { readGuide, guideContext, searchBook, guidePaths } from "./lib/study.mjs
 import { parseBook, saveBook, uniqueId, searchGutenberg, fetchGutenberg, guideJobs, removeBook } from "./lib/addbook.mjs";
 import { audiobookSource, audiobookJobs, addedAudiobooks, audioFile } from "./lib/audiobooks.mjs";
 
-const jobs = guideJobs({ library: config.library, root: ROOT });
+// While someone listens, guides wait and the quick model is kept ready (see guideJobs).
+const ollama = (body) => fetch(`${config.ai.url.replace(/\/$/, "")}/api/generate`, { method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify(body), signal: AbortSignal.timeout(120000) }).then((r) => r.text()).catch(() => {});
+const jobs = guideJobs({ library: config.library, root: ROOT, quietMs: config.study.quietMin * 60000,
+  onHold: async () => {
+    if (config.ai.provider !== "ollama") return;
+    await ollama({ model: config.study.model, keep_alive: 0 });        // unload the big guide model
+    // Same context size as every question (ai.mjs), or the model would be loaded a second time.
+    await ollama({ model: config.ai.model, keep_alive: "30m", options: { num_ctx: 8192 } });
+  } });
 
 // Audiobook mode (optional): your own audiobooks, copied here, written out as timed text, then played.
 const abSource = audiobookSource(config.audiobooks);
@@ -182,6 +191,7 @@ const routes = {
   // Listening sessions: {action: "start"} returns an id; "update" and "end" report progress.
   "POST /api/session": (_, body) => {
     const index = readIndex(config.texts, body.textId);
+    jobs.hold({ ended: body.action === "end" });
     if (body.action === "start") return { id: startSession(config.library, index, body) };
     return { ok: updateSession(config.library, index, body) };
   },
@@ -206,6 +216,7 @@ const routes = {
   },
   // One turn of conversation, streamed as lines of JSON: {say}, {status}, then {done}.
   "POST /api/ask": async (_, body, res) => {
+    jobs.hold();
     const loc = locate(body);
     const notes = readChapterNotes({ library: config.library, ...loc });
     // Haydock's commentary belongs to the Bible only.
