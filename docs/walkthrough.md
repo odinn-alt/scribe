@@ -33,6 +33,15 @@ py -3 texts/build_haydock.py
 
 **Check:** it prints `wrote 73 books, 20992 notes`.
 
+Optional, other scripture read verse by verse:
+
+```
+py -3 texts/build_sacred.py
+```
+
+**Check:** it prints `quran: 114 chapters, 6236 verses`, `enoch: 108 chapters, 1050 verses` and
+`jubilees: 50 chapters, 1758 verses`.
+
 ## 3b. Voice (Kokoro and Whisper, optional but recommended)
 
 Natural reading voices and speech recognition that work on any phone. Needs Python 3.13

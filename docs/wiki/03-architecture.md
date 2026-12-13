@@ -224,6 +224,25 @@ honest view, push-back, and one question back. "Continue" closes the conversatio
 mode. Without `SCRIBE_DEEP_KEY` Scribe says once that the deeper model is not set up and answers
 with the local one.
 
+## Other scripture (Quran, Enoch, Jubilees)
+
+`texts/build_sacred.py` builds three more texts read verse by verse like the Bible, so a question
+is placed at "The Quran 2:255" and the verse number is said on resume. Each is one book: the Quran
+has 114 suras with their names (`chapterTitles`, spoken as "Surah Two. Al-Baqara, The Cow."),
+Enoch 108 chapters with Charles's section titles where he gives one, Jubilees 50 chapters.
+
+- **Quran:** Pickthall's lines are taken from a Gutenberg file that sets three translations side by
+  side. Verses are numbered by order, because a few of the file's labels are mistyped.
+- **Enoch:** where Charles prints the Ethiopic and Greek side by side, the Ethiopic is kept (the
+  Ethiopian Church's text). His editorial marks, line letters, superscripts and section headings are
+  removed so they are not read aloud; the words inside his brackets stay.
+- **Jubilees:** from Sefaria's copy of Charles's 1917 translation.
+
+No study guide (they are verse texts, like the Bible) and no commentary; questions use lookups
+(Wikipedia first, the Catholic Encyclopedia only for Christian topics). The full Ethiopian canon
+(81 books) has no public-domain English edition; the books of Meqabyan exist only in recent
+translations under copyright.
+
 ## Other books (import and study guide)
 
 **Add a book** in the app (`server/lib/addbook.mjs`), or `node texts/import_book.mjs <file>`,
