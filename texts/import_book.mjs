@@ -7,7 +7,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { slug } from "../server/lib/importer.mjs";
-import { parseBook, saveBook } from "../server/lib/addbook.mjs";
+import { parseBook, saveBook, loadWords } from "../server/lib/addbook.mjs";
 import { config } from "../server/lib/config.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -19,7 +19,7 @@ if (!file) {
   process.exit(1);
 }
 
-const parsed = await parseBook(file, fs.readFileSync(file), { pdftotext: config.pdftotext });
+const parsed = await parseBook(file, fs.readFileSync(file), { pdftotext: config.pdftotext, words: loadWords(config.texts) });
 const title = opt("title") || parsed.title;
 const author = opt("author") || parsed.author || "";
 const id = opt("id") || slug(title);

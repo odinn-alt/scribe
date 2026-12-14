@@ -10,7 +10,7 @@ import { chaptersFromEpub, chaptersFromText, toScribe, slug } from "./importer.m
 // ---------- reading a file ----------
 export const BOOK_TYPES = ["epub", "txt", "pdf"];
 
-export async function parseBook(name, buf, { pdftotext = "pdftotext" } = {}) {
+export async function parseBook(name, buf, { pdftotext = "pdftotext", words = null } = {}) {
   const ext = path.extname(name).slice(1).toLowerCase();
   const fallback = path.basename(name).replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim();
   let parsed;
@@ -22,7 +22,7 @@ export async function parseBook(name, buf, { pdftotext = "pdftotext" } = {}) {
   } else if (ext === "pdf") {
     const text = await pdfText(buf, pdftotext);
     if (text.replace(/\s/g, "").length < 500) throw new Error("This PDF has no text in it (it is probably scanned pages). Try an EPUB or text version.");
-    parsed = { title: "", author: "", chapters: chaptersFromText(cleanPdfText(text)) };
+    parsed = { title: "", author: "", chapters: chaptersFromText(cleanPdfText(text, { words })) };
   } else throw new Error(`Scribe can add .epub, .txt and .pdf files, not .${ext || "?"}`);
   parsed.title ||= fallback;
   if (!parsed.chapters.length) throw new Error("No chapters found in that file");
@@ -43,7 +43,7 @@ function pdfText(buf, exe) {
 }
 
 // Drops page numbers and running headers or footers, and joins words split across lines.
-export function cleanPdfText(text) {
+export function cleanPdfText(text, { words = null } = {}) {
   const pages = text.replace(/\r/g, "").split("\f").map((p) => p.split("\n"));
   const edge = (lines) => [...lines.filter((l) => l.trim()).slice(0, 2), ...lines.filter((l) => l.trim()).slice(-2)];
   const key = (l) => l.trim().replace(/\d+/g, "#").toLowerCase();
@@ -54,7 +54,7 @@ export function cleanPdfText(text) {
     const t = l.trim();
     return !/^(page\s*)?[0-9ivxlc]+$/i.test(t) && !repeated.has(key(l));
   }).join("\n")).join("\n\n");
-  return joinLineBreaks(body);
+  return joinLineBreaks(body, { words });
 }
 
 // A word broken at a line end ("trans-/port") is joined, but a word that really has a hyphen
@@ -62,18 +62,44 @@ export function cleanPdfText(text) {
 // to five"). Kept when the book itself writes it with a hyphen more often than without, when the
 // second part starts with a capital (Anglo-Saxon), when the word already has a hyphen
 // (mother-in-law), for number words and for a few prefixes that always take one (self-, well-).
+// When the book never uses the word again (short PDFs), a word list decides if there is one
+// (texts/build_words.py): joined if the joined word is a word, kept if both halves are words.
 const NUMBER = /^(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)$/i;
 const DIGIT = /^(one|two|three|four|five|six|seven|eight|nine)$/i;
 const PREFIX = /^(self|well|ill|all|half|ex|great|quasi|vice)$/i;
-export function joinLineBreaks(text) {
-  const words = new Map();
-  for (const w of text.toLowerCase().match(/[a-z]+(?:-[a-z]+)*/g) || []) words.set(w, (words.get(w) || 0) + 1);
+export function joinLineBreaks(text, { words = null } = {}) {
+  const seen = new Map();
+  for (const w of text.toLowerCase().match(/[a-z]+(?:-[a-z]+)*/g) || []) seen.set(w, (seen.get(w) || 0) + 1);
   return text.replace(/([A-Za-z]+(?:-[A-Za-z]+)*)-[ \t]*\n\s*([A-Za-z]+)/g, (all, a, b) => {
     const last = a.split("-").at(-1);
-    const hyphened = (words.get(`${a}-${b}`.toLowerCase()) || 0), joined = (words.get(`${a}${b}`.toLowerCase()) || 0);
-    const keep = hyphened > joined || /^[A-Z]/.test(b) || a.includes("-") || (NUMBER.test(last) && DIGIT.test(b)) || PREFIX.test(a);
+    const hyphened = (seen.get(`${a}-${b}`.toLowerCase()) || 0), joined = (seen.get(`${a}${b}`.toLowerCase()) || 0);
+    let keep = hyphened > joined || /^[A-Z]/.test(b) || a.includes("-") || (NUMBER.test(last) && DIGIT.test(b)) || PREFIX.test(a);
+    if (!keep && !hyphened && !joined && words) keep = !isWord(words, `${a}${b}`) && isWord(words, a) && isWord(words, b);
     return keep ? `${a}-${b}` : `${a}${b}`;
   });
+}
+
+// A word in the list, or one of its plain endings (runs, carried, making, quickly).
+export function isWord(words, w) {
+  w = w.toLowerCase();
+  if (words.has(w)) return true;
+  const stems = [];
+  for (const [end, add] of [["ies", "y"], ["ied", "y"], ["es", ""], ["s", ""], ["ed", ""], ["ed", "e"], ["ing", ""], ["ing", "e"], ["ly", ""], ["er", ""], ["ers", ""], ["est", ""]]) {
+    if (w.endsWith(end) && w.length > end.length + 2) stems.push(w.slice(0, -end.length) + add);
+  }
+  return stems.some((s) => words.has(s));
+}
+
+// The word list from texts/build_words.py, or null when it has not been built.
+let wordCache = { file: "", mtime: 0, words: null };
+export function loadWords(textsDir) {
+  const file = path.join(textsDir, "_words.txt");
+  let mtime;
+  try { mtime = fs.statSync(file).mtimeMs; } catch { return null; }
+  if (wordCache.file !== file || wordCache.mtime !== mtime) {
+    wordCache = { file, mtime, words: new Set(fs.readFileSync(file, "utf8").split("\n").map((w) => w.trim()).filter(Boolean)) };
+  }
+  return wordCache.words;
 }
 
 // ---------- saving it ----------

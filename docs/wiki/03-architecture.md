@@ -229,7 +229,10 @@ with the local one.
 `texts/build_sacred.py` builds three more texts read verse by verse like the Bible, so a question
 is placed at "The Quran 2:255" and the verse number is said on resume. Each is one book: the Quran
 has 114 suras with their names (`chapterTitles`, spoken as "Surah Two. Al-Baqara, The Cow."),
-Enoch 108 chapters with Charles's section titles where he gives one, Jubilees 50 chapters.
+Enoch 108 chapters with Charles's section titles where he gives one, Jubilees 50 chapters. With no
+cover picture, each gets its own colour on the drawn cover (`coverHue` in its `index.json`: green,
+brown, plum) instead of the blues the other drawn covers use; the home card shows the place as
+"Surah 2" or "Chapter 20".
 
 - **Quran:** Pickthall's lines are taken from a Gutenberg file that sets three translations side by
   side. Verses are numbered by order, because a few of the file's labels are mistyped.
@@ -251,7 +254,8 @@ with the same code (`server/lib/importer.mjs`):
 1. Reads the file (.epub, .txt or .pdf; Project Gutenberg books come as EPUB from its own search
    feed): Project Gutenberg header, footer and licence removed; PDFs through `pdftotext`, with page
    numbers and running headers dropped, a word broken at a line end joined (a real hyphenated
-   word such as "sixty-five" keeps its hyphen, judged from how the book writes it elsewhere); chapters found from "Chapter 1",
+   word such as "sixty-five" keeps its hyphen, judged from how the book writes it elsewhere, or, when the book never uses the word again, from the
+   word list `texts/build_words.py` builds: joined if the joined word is a word, kept if both halves are); chapters found from "Chapter 1",
    "CHAPTER IV. Title", "Chapter Twelve" headings (a contents page is skipped because it has no
    text between headings), otherwise cut every 4000 words. EPUB: the spine's XHTML files, front
    matter skipped, `<p>` as paragraphs.

@@ -26,6 +26,7 @@ opt-in setting.
 py -3 texts/build_bible.py
 py -3 texts/build_haydock.py
 py -3 texts/build_sacred.py   # optional: the Quran, Enoch and Jubilees
+py -3 texts/build_words.py    # optional: word list for PDFs
 npm start
 ```
 

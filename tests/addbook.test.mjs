@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseBook, cleanPdfText, joinLineBreaks, uniqueId, saveBook, guideJobs, parseGutenbergFeed, removeBook } from "../server/lib/addbook.mjs";
+import { parseBook, cleanPdfText, joinLineBreaks, isWord, uniqueId, saveBook, guideJobs, parseGutenbergFeed, removeBook } from "../server/lib/addbook.mjs";
 
 const fixture = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "the-lantern-keeper.txt");
 const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), "scribe-add-"));
@@ -130,4 +130,13 @@ test("a word broken at a line end is joined, but a real hyphenated word keeps it
   ].join("\n"));
   assert.match(out, /transport left, sixty-five miles out, a self-evident truth, a well-known shop/);
   assert.match(out, /Anglo-Saxon kings, a mother-in-law, a fire-place, a backyard, the government\./);
+});
+
+test("in a short text with no other use of the word, a word list decides", () => {
+  const words = new Set(["ice", "cream", "transport", "govern", "for", "ward", "forward", "sun", "light", "sunlight", "run", "carry", "make"]);
+  const text = "an ice-\ncream, the trans-\nport, look for-\nward, the sun-\nlight, ice-\ncreams, re-\nrunning.";
+  assert.equal(joinLineBreaks(text, { words }), "an ice-cream, the transport, look forward, the sunlight, ice-creams, rerunning.");
+  // Without a word list, breaks are joined as before.
+  assert.equal(joinLineBreaks("an ice-\ncream", {}), "an icecream");
+  assert.ok(isWord(words, "carried") && isWord(words, "making") && isWord(words, "runs") && !isWord(words, "icecream"));
 });
