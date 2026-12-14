@@ -58,6 +58,12 @@ test("the lookup plan is parsed from the model's one-line reply", async () => {
   assert.equal(parsePlan("ce:A; ce:B; wp:C").length, 2);
 });
 
+test("the lookup status names a topic once when two sources are checked", async () => {
+  const { lookupStatus, parsePlan } = await import("../server/lib/ai.mjs");
+  assert.equal(lookupStatus(parsePlan("wp:Archangel; ce:archangel")), "Checking Archangel");
+  assert.equal(lookupStatus(parsePlan("wp:Psalm 23; ce:Psalms")), "Checking Psalm 23 and Psalms");
+});
+
 test("My understanding keeps only the listener's own words", () => {
   assert.equal(ownUnderstanding("I see now that it is God who brings me back."), "I see now that it is God who brings me back.");
   assert.equal(ownUnderstanding("The listener did not provide a specific conclusion, but the main takeaway is grace."), "");

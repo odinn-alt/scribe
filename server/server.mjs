@@ -8,11 +8,11 @@ import path from "node:path";
 import { config, ROOT, deepReady } from "./lib/config.mjs";
 import { listTexts, readIndex, readBook, textSizes, fractionAt, coverFile } from "./lib/texts.mjs";
 import { appendEntry, chapterPath, readChapterNotes, readProgress, writeProgress } from "./lib/ledger.mjs";
-import { answer, chatJson, canLookUp, companionPrompt, summaryPrompt, planLookups, ownUnderstanding } from "./lib/ai.mjs";
+import { answer, chatJson, canLookUp, companionPrompt, summaryPrompt, planLookups, lookupStatus, ownUnderstanding } from "./lib/ai.mjs";
 import { commentaryFor, lookup } from "./lib/sources.mjs";
 import { startSession, updateSession, addNoteToSession, reviewData, bookNotes } from "./lib/sessions.mjs";
 import { readGuide, guideContext, searchBook, guidePaths } from "./lib/study.mjs";
-import { parseBook, saveBook, uniqueId, searchGutenberg, fetchGutenberg, guideJobs, removeBook } from "./lib/addbook.mjs";
+import { parseBook, saveBook, uniqueId, searchGutenberg, fetchGutenberg, guideJobs, removeBook, loadWords } from "./lib/addbook.mjs";
 import { audiobookSource, audiobookJobs, addedAudiobooks, audioFile } from "./lib/audiobooks.mjs";
 
 // While someone listens, guides wait and the quick model is kept ready (see guideJobs).
@@ -88,7 +88,7 @@ async function importUpload(req, res, url) {
     const chunks = []; let size = 0;
     for await (const c of req) { size += c.length; if (size > 150e6) throw new Error("That file is too large (150 MB at most)"); chunks.push(c); }
     const name = url.searchParams.get("name") || "book.txt";
-    const parsed = await parseBook(name, Buffer.concat(chunks), { pdftotext: config.pdftotext });
+    const parsed = await parseBook(name, Buffer.concat(chunks), { pdftotext: config.pdftotext, words: loadWords(config.texts) });
     send(res, 200, addBook(parsed, { title: url.searchParams.get("title"), author: url.searchParams.get("author"), source: path.basename(name) }));
   } catch (err) {
     console.error("import:", err.message);
@@ -140,9 +140,10 @@ const routes = {
       const book = p && t.books.find((b) => b.id === p.bookId);
       const prose = t.unit && t.unit !== "verse";
       return { id: t.id, title: t.title, author: t.author || "", unit: t.unit || "verse", books: t.books.length,
-        cover: Boolean(coverFile(config.texts, t.id)), progress: p, at: p?.at || "", guide: prose ? guideState(t) : null, audio: Boolean(t.audio),
+        cover: Boolean(coverFile(config.texts, t.id)), coverHue: t.coverHue ?? null, progress: p, at: p?.at || "", guide: prose ? guideState(t) : null, audio: Boolean(t.audio),
         fraction: p ? fractionAt(textSizes(config.texts, t.id), p) : 0,
-        place: !book ? "" : prose ? `Chapter ${p.chapter}` : `${book.name} ${p.chapter}` };
+        place: !book ? "" : prose ? `Chapter ${p.chapter}`
+          : t.books.length === 1 && typeof t.narration?.chapterWord === "string" ? `${t.narration.chapterWord} ${p.chapter}` : `${book.name} ${p.chapter}` };
     }).sort((a, b) => b.at.localeCompare(a.at));
   },
   // Free books from Project Gutenberg: search, then add one by its number.
@@ -241,7 +242,7 @@ const routes = {
       let found = [];
       if (config.lookupFirst && ai.provider === "ollama") {
         const plan = await planLookups(ai, { question, ref: `${loc.book.name} ${loc.chapter}:${loc.verse}`, history, index: loc.index });
-        if (plan.length) line({ status: `Checking ${plan.map((p) => p.query).join(" and ")}` });
+        if (plan.length) line({ status: lookupStatus(plan) });
         found = (await Promise.all(plan.map((p) => lookup(p.source, p.query)))).filter((f) => f.source);
       }
       const out = await answer(ai, [

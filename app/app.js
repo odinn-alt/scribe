@@ -759,7 +759,7 @@ function coverEl(t) {
   d.className = "cover";
   const drawn = () => {
     d.classList.add("drawn");
-    d.style.setProperty("--hue", hue(t.id));
+    d.style.setProperty("--hue", t.coverHue ?? hue(t.id));
     const ct = document.createElement("span"); ct.className = "ct"; ct.textContent = t.title;
     const ca = document.createElement("span"); ca.className = "ca"; ca.textContent = t.author || "";
     d.replaceChildren(ct, ca);

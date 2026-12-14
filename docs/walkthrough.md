@@ -42,6 +42,14 @@ py -3 texts/build_sacred.py
 **Check:** it prints `quran: 114 chapters, 6236 verses`, `enoch: 108 chapters, 1050 verses` and
 `jubilees: 50 chapters, 1758 verses`.
 
+Optional, for PDFs (words broken at a line end):
+
+```
+py -3 texts/build_words.py
+```
+
+**Check:** it prints `wrote 47828 words` (about that many).
+
 ## 3b. Voice (Kokoro and Whisper, optional but recommended)
 
 Natural reading voices and speech recognition that work on any phone. Needs Python 3.13
@@ -62,7 +70,7 @@ the phone's own voice and speech recognition instead.
 npm test
 ```
 
-**Check:** `pass 44`, `fail 0`.
+**Check:** `pass 46`, `fail 0`.
 
 ## 5. Run
 

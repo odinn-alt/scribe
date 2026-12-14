@@ -23,6 +23,7 @@ Design: `docs/wiki/03-architecture.md`. How to run it: `docs/wiki/05-runbook.md`
 | `texts/build_bible.py` | Downloads the Catholic Bible (WEB Catholic, public domain) into `texts/build/bible/` (gitignored, rebuilt), with the spoken book titles and `narration` settings |
 | `texts/build_haydock.py` | Downloads the Haydock commentary (1859) into `texts/build/haydock/`, keyed by modern book, chapter, verse (gitignored, rebuilt) |
 | `texts/build_sacred.py` | Downloads the Quran (Pickthall 1930), the Book of Enoch and the Book of Jubilees (both R. H. Charles 1917), all public domain, into `texts/build/quran`, `enoch`, `jubilees`, read verse by verse (gitignored, rebuilt) |
+| `texts/build_words.py` | Downloads an English word list (LibreOffice's US Hunspell dictionary) into `texts/build/_words.txt` for PDF words broken at a line end (gitignored, rebuilt; optional) |
 | `texts/import_book.mjs` | Adds a book from a .txt or .epub into `texts/build/<id>/` (gitignored, stays on this computer), then runs `texts/study_book.mjs`: a large local model writes the study guide into the book's library folder (`_guide.md`, `_guide.json`) |
 | `voice/service.py` | Kokoro (reading voices) and Whisper (listening) on 127.0.0.1:8142, started by the server; `voice/.venv` and `voice/models` are gitignored and rebuilt (walkthrough 3b) |
 | `voice/transcribe.py` | Writes out an audiobook as timed text for audiobook mode (Whisper on this computer, ffmpeg decoding); run by the server |
@@ -37,7 +38,7 @@ gitignored in case a copy lands here.
 
 ## Test
 
-`npm test` (44 tests, no AI or network needed). Full check: `node server/server.mjs --library <scratch folder>`,
+`npm test` (46 tests, no AI or network needed). Full check: `node server/server.mjs --library <scratch folder>`,
 open http://localhost:8140, start reading, ask a question, say or click continue, and check that
 `Bible/Old Testament/01 Genesis/ch01.md` in the scratch folder gained one entry.
 

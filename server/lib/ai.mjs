@@ -63,6 +63,12 @@ export async function planLookups(ai, { question, ref, history = [], index = nul
   }
 }
 
+// What the app shows while looking up: each name once, even when two sources are checked for it.
+export function lookupStatus(plan) {
+  const names = plan.map((p) => p.query).filter((q, i, all) => all.findIndex((o) => o.toLowerCase() === q.toLowerCase()) === i);
+  return `Checking ${names.join(" and ")}`;
+}
+
 // "ce:Council of Trent; wp:Pharisees" -> [{source, query}]
 export function parsePlan(text) {
   const map = { ce: "catholic_encyclopedia", wp: "wikipedia" };

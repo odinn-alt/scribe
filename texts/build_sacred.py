@@ -92,7 +92,7 @@ def quran() -> None:
     write("quran", {
         "id": "quran", "title": "The Quran", "author": "translated by Marmaduke Pickthall",
         "edition": "The Meaning of the Glorious Koran, translated by Marmaduke Pickthall (1930), public domain, from Project Gutenberg #16955",
-        "unit": "verse",
+        "unit": "verse", "coverHue": 160,
         "narration": {"opening": "The Quran. The Meaning of the Glorious Koran, translated by Marmaduke Pickthall.",
                       "chapterWord": "Surah", "bookEnd": "", "closing": "The end."},
     }, book)
@@ -183,7 +183,7 @@ def enoch() -> None:
     write("enoch", {
         "id": "enoch", "title": "The Book of Enoch", "author": "translated by R. H. Charles",
         "edition": "The Book of Enoch, translated by R. H. Charles (SPCK 1917), public domain, from Project Gutenberg #77935",
-        "unit": "verse",
+        "unit": "verse", "coverHue": 28,
         "narration": {"opening": "The Book of Enoch, translated by R. H. Charles.",
                       "chapterWord": "Chapter", "bookEnd": "", "closing": "The end."},
     }, book)
@@ -202,7 +202,7 @@ def jubilees() -> None:
     write("jubilees", {
         "id": "jubilees", "title": "The Book of Jubilees", "author": "translated by R. H. Charles",
         "edition": "The Book of Jubilees, translated by R. H. Charles (SPCK 1917), public domain, from Sefaria",
-        "unit": "verse",
+        "unit": "verse", "coverHue": 285,
         "narration": {"opening": "The Book of Jubilees, translated by R. H. Charles.",
                       "chapterWord": "Chapter", "bookEnd": "", "closing": "The end."},
     }, book)
