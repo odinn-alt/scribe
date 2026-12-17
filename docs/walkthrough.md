@@ -70,7 +70,7 @@ the phone's own voice and speech recognition instead.
 npm test
 ```
 
-**Check:** `pass 46`, `fail 0`.
+**Check:** `pass 50`, `fail 0`.
 
 ## 5. Run
 

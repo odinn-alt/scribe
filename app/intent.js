@@ -35,6 +35,17 @@ export function classify(text) {
 const REMARK = /^((that'?s|it'?s|so) )?(oh|ooh|wow|whoa|huh|hmm+|mm+|ah+|aha|interesting|cool|nice|neat|amazing|incredible|beautiful|fascinating|got it|i see|ok(ay)?|right|true|makes sense|that makes sense|good|great|thanks|thank you|fair enough|crazy|wild|no way|really)( (that'?s|it'?s)? ?(interesting|cool|wild|crazy|amazing|beautiful|good|great|neat|fascinating))?$/;
 const QUESTION = /^(who|what|why|how|when|where|which|whose|is|are|was|were|do|does|did|can|could|would|should|will|tell|explain)\b/
 
+// True when what was heard sounds like the listener has not finished the thought: it trails off
+// ("Can you take..."), or ends on a word a sentence cannot end on ("so if all of them died and").
+const TRAILING = /\b(and|but|or|so|because|if|that|the|a|an|of|to|in|on|for|with|about|like|is|are|was|were|then|than|which|who|when|where|whether|um|uh|er|mean|kind of|sort of)$/;
+export function unfinished(text) {
+  const raw = String(text || "").trim();
+  if (!raw) return false;
+  if (/(\.\.\.|…|-|,)\s*$/.test(raw)) return true;
+  if (/[.?!]\s*$/.test(raw) && !/\b(um|uh)[.?!]\s*$/i.test(raw)) return false;
+  return TRAILING.test(normalize(raw).replace(/[.!?,]+$/g, ""));
+}
+
 // True when what the microphone heard is mostly the words being read out (speaker echo),
 // so the reader does not stop itself. Earbuds make this rare; laptop speakers do not.
 export function isEcho(heard, spoken) {

@@ -19,11 +19,12 @@ Design: `docs/wiki/03-architecture.md`. How to run it: `docs/wiki/05-runbook.md`
 | `docs/worklog/` | One file per month, newest entry first |
 | `app/` | The phone app (installable web app): `app.js` home page (your books with covers and progress, Add a book sheet), book page (play, progress, chapters or books), passage reader, voices, listener, talk loop, book/notes/settings sheets; `narration.js` the audiobook script (titles, headings, pauses, endings, resume lines); `review.html` notes and sessions per book, for the PC; `voice.js` plays PC voices and cuts the mic into utterances for Whisper; `intent.js` sorts commands from questions; `icon.svg` the logo (white S on blue) and PNG icons for install; `style.css` the white and blue theme |
 | `server/start-hidden.vbs` | Starts the server with no window; run by the "Scribe server" logon task (runbook) |
-| `server/server.mjs` | Serves the app and the API on port 8140; `server/lib/` has config, texts, ledger writer, `ai.mjs` (streaming, lookups, providers), `sources.mjs` (commentary and lookups), `sessions.mjs` (listening sessions per book), `importer.mjs` (.txt and .epub to chapters of paragraphs), `audiobooks.mjs` (audiobook mode: your audiobooks copied, written out with timings by `voice/transcribe.py`, played with the real narrator), `addbook.mjs` (Add a book: uploads incl. PDF, Project Gutenberg search, study guide queue; Remove sets a book aside in `texts/build/_removed/`), `study.mjs` (study guide prompts, spoiler-safe guide context and book search) |
+| `server/server.mjs` | Serves the app and the API on port 8140; `server/lib/` has config, texts, ledger writer, `ai.mjs` (streaming, lookups, providers: Ollama, Claude, Gemini, OpenAI-compatible), `sources.mjs` (commentary and lookups), `sessions.mjs` (listening sessions per book), `importer.mjs` (.txt and .epub to chapters of paragraphs), `audiobooks.mjs` (audiobook mode: your audiobooks copied, written out with timings by `voice/transcribe.py`, played with the real narrator), `addbook.mjs` (Add a book: uploads incl. PDF, Project Gutenberg search, study guide queue; Remove sets a book aside in `texts/build/_removed/`), `study.mjs` (study guide prompts, spoiler-safe guide context and book search), `scripture.mjs` (cross-references: other verses that use the question's names and phrases) |
 | `texts/build_bible.py` | Downloads the Catholic Bible (WEB Catholic, public domain) into `texts/build/bible/` (gitignored, rebuilt), with the spoken book titles and `narration` settings |
 | `texts/build_haydock.py` | Downloads the Haydock commentary (1859) into `texts/build/haydock/`, keyed by modern book, chapter, verse (gitignored, rebuilt) |
 | `texts/build_sacred.py` | Downloads the Quran (Pickthall 1930), the Book of Enoch and the Book of Jubilees (both R. H. Charles 1917), all public domain, into `texts/build/quran`, `enoch`, `jubilees`, read verse by verse (gitignored, rebuilt) |
 | `texts/build_words.py` | Downloads an English word list (LibreOffice's US Hunspell dictionary) into `texts/build/_words.txt` for PDF words broken at a line end (gitignored, rebuilt; optional) |
+| `texts/pronounce.json` | Names the reading voice says wrong and the spelling it reads instead ("Lamech" as "Laymek"); used by `voice/service.py`, reloaded on change. Add words as you hear mistakes |
 | `texts/import_book.mjs` | Adds a book from a .txt or .epub into `texts/build/<id>/` (gitignored, stays on this computer), then runs `texts/study_book.mjs`: a large local model writes the study guide into the book's library folder (`_guide.md`, `_guide.json`) |
 | `voice/service.py` | Kokoro (reading voices) and Whisper (listening) on 127.0.0.1:8142, started by the server; `voice/.venv` and `voice/models` are gitignored and rebuilt (walkthrough 3b) |
 | `voice/transcribe.py` | Writes out an audiobook as timed text for audiobook mode (Whisper on this computer, ffmpeg decoding); run by the server |
@@ -38,7 +39,7 @@ gitignored in case a copy lands here.
 
 ## Test
 
-`npm test` (46 tests, no AI or network needed). Full check: `node server/server.mjs --library <scratch folder>`,
+`npm test` (50 tests, no AI or network needed). Full check: `node server/server.mjs --library <scratch folder>`,
 open http://localhost:8140, start reading, ask a question, say or click continue, and check that
 `Bible/Old Testament/01 Genesis/ch01.md` in the scratch folder gained one entry.
 

@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { sentenceSplitter, plain, companionPrompt, summaryPrompt, ownUnderstanding } from "../server/lib/ai.mjs";
+import { sentenceSplitter, plain, companionPrompt, summaryPrompt, ownUnderstanding, earlierTalk, isPraise } from "../server/lib/ai.mjs";
+import { crossReferences } from "../server/lib/scripture.mjs";
 import { bestParagraphs, commentaryFor } from "../server/lib/sources.mjs";
 
 test("streamed text comes out as whole sentences", () => {
@@ -73,4 +74,31 @@ test("My understanding keeps only the listener's own words", () => {
   const prompt = summaryPrompt({ index: { unit: "verse", title: "Bible" }, book: { name: "Psalms" }, chapter: 23, verse: 3 });
   assert.match(prompt, /first person/);
   assert.doesNotMatch(prompt, /main takeaway/);
+});
+
+test("earlier talk in the session is kept, newest first to stay, with where it happened", () => {
+  const items = [
+    { ref: "Genesis 6:4", role: "user", content: "Do Nephilim come up anywhere else?" },
+    { ref: "Genesis 6:4", role: "assistant", content: "Yes, in the book of Numbers." },
+    { ref: "Genesis 8:1", role: "user", content: "How did they survive the flood?" },
+  ];
+  const text = earlierTalk(items);
+  assert.match(text, /\(At Genesis 6:4\)\nListener: Do Nephilim come up anywhere else\?\nScribe: Yes, in the book of Numbers\.\n\(At Genesis 8:1\)/);
+  assert.equal(earlierTalk(items, 60).includes("Numbers"), false); // too long: only the newest fits
+  assert.equal(earlierTalk("nonsense"), "");
+});
+
+test("cross-references find the question's rare words elsewhere in the text", () => {
+  const dir = path.join(import.meta.dirname, "fixtures", "scripture");
+  const refs = crossReferences(dir, "tiny", { bookId: "gen", chapter: 3, query: "How are the Nephilim still around after the flood?" });
+  assert.deepEqual(refs.map((r) => r.ref), ["Genesis 2:1", "Numbers 1:33"]);
+  // The current chapter is given separately.
+  assert.deepEqual(crossReferences(dir, "tiny", { bookId: "gen", chapter: 2, query: "Nephilim" }).map((r) => r.ref), ["Numbers 1:33"]);
+});
+
+test("an opening that only praises the question is dropped", () => {
+  for (const s of ["That is a great point to catch.", "That's a really interesting question.", "What a good question!", "That is a really logical question to ask about the timeline."])
+    assert.equal(isPraise(s), true, s);
+  for (const s of ["That is one of the most debated parts of this passage.", "Good point, but the text says otherwise.", "The Nephilim appear in Numbers 13:33."])
+    assert.equal(isPraise(s), false, s);
 });

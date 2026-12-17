@@ -48,13 +48,47 @@ model was not shown, and forbids Catechism paragraph numbers, councils, dates an
 source contains them. If the model announces a lookup out loud before calling it, that sentence is
 dropped (`ANNOUNCES_LOOKUP` in `server/lib/ai.mjs`).
 
+### Cross-references and session memory
+
+- **Cross-references** (`server/lib/scripture.mjs`, verse texts only): the question's names
+  ("Nephilim", "Cain"), words of the current chapter that are rare in the whole text ("expanse"),
+  and three- or four-word phrases the text uses only a few times ("sons of God") are looked up in a
+  word index of the whole text, built once per server run (about 0.2 s for the Bible). Up to six
+  verses from outside the current chapter go into the prompt, and the model is told to lead with
+  one that settles the question. Everyday words ("later", "explain") are not used: they only find
+  unrelated verses. Cited verses are listed in the sources.
+- **Session memory**: each conversation is filed to its chapter when the reading resumes, but the
+  app keeps it for the rest of the listening session (`state.earlier`) and sends the last 24 turns
+  with every question; the server keeps the newest 3,500 characters with where each was said
+  (`earlierTalk` in `server/lib/ai.mjs`). The prompt tells the model to stand by what it said
+  there or correct it, never to deny it. Before this, a follow-up two chapters later got "I
+  haven't mentioned the book of Numbers".
+- **Answers, not hedges**: when the sources do not settle a question, the model answers from what
+  is generally known and says so in a few words, instead of only "my sources don't cover that".
+  An opening sentence that only praises the question is not spoken (`isPraise`).
+
 ## Providers
 
 | `SCRIBE_AI_PROVIDER` | Model default | Lookups | Leaves the computer |
 |---|---|---|---|
 | `ollama` (default) | `gemma4:12b` | Wikipedia, Catholic Encyclopedia | Only the lookups |
+| `anthropic` | `claude-opus-5-5`, or `SCRIBE_AI_MODEL` (effort low; "go deeper" uses `SCRIBE_DEEP_MODEL` at effort high) | Web search, two at most | Yes: questions, passage and conversation go to Anthropic; paid per use. Falls back to the local model if unreachable. Also writes the chapter notes, held to a JSON schema (`SUMMARY_SCHEMA`) |
 | `gemini` | `gemini-flash-latest` | Google Search | Yes: questions and passage go to Google |
 | `openai` | (set it) | None | Depends on the endpoint |
+
+## Taking turns
+
+- The listener (`app/voice.js`) counts you as finished after 1.3 s of quiet (it was 0.9 s), so a
+  pause to think mid-sentence does not end the question.
+- A thought that trails off ("so if they all died in the flood and", or Whisper's "...") is held for
+  2.5 s in case more is coming, and the reading stops meanwhile (`unfinished` in `app/intent.js`).
+- Words said while Scribe is thinking, or within 4 s of it starting to answer, are the rest of the
+  same thought: that answer is dropped and the whole question is asked again. Later than that, they
+  cut in: the answer stops where it was, and what was said so far stays in the conversation.
+  (Before, anything said while it was thinking was thrown away.)
+- One press on the earbuds while it reads stops the reading and Scribe says "Yes?"; another press
+  carries on. Settings shows which microphone is listening and can switch to the earbuds' own.
+- Whisper is given the names in the chapter being read, so it writes "Nephilim", not "Nephilines".
 
 ## Echo and stalls
 

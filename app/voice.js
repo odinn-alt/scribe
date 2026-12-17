@@ -92,15 +92,22 @@ export class PcSpeaker {
 // Listens all the time and cuts the microphone into utterances by loudness. The noise floor
 // adapts, so a steady treadmill hum does not count as speech.
 export class Listener {
-  constructor({ onSpeechStart, onUtterance, onLevel }) {
-    Object.assign(this, { onSpeechStart, onUtterance, onLevel });
+  // endMs: how long a quiet spell has to be before the speaker counts as finished. People pause
+  // mid-sentence to think, so this is longer than a gap between words.
+  constructor({ onSpeechStart, onUtterance, onLevel }, { endMs = 1300, deviceId = "" } = {}) {
+    Object.assign(this, { onSpeechStart, onUtterance, onLevel, endMs, deviceId });
     this.active = false;
   }
 
   async start() {
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
-    });
+    const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: this.deviceId ? { ...audio, deviceId: { exact: this.deviceId } } : audio });
+    } catch (e) {
+      if (!this.deviceId || e.name === "NotAllowedError") throw e;
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio }); // that microphone is gone (earbuds put away)
+    }
+    this.micName = this.stream.getAudioTracks()[0]?.label || "";
     this.ctx = new AudioContext();
     if (this.ctx.state === "suspended") await this.ctx.resume().catch(() => {});
     const src = this.ctx.createMediaStreamSource(this.stream);
@@ -144,7 +151,7 @@ export class Listener {
     this.buf.push(x);
     this.quiet = loud ? 0 : this.quiet + this.frameMs;
     const length = this.buf.length * this.frameMs;
-    if (this.quiet >= 900 || length >= 25000) {
+    if (this.quiet >= this.endMs || length >= 30000) {
       this.active = false;
       this.loud = 0;
       const pcm = this.to16k(this.buf);

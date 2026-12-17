@@ -80,39 +80,85 @@ export function parsePlan(text) {
     .slice(0, 2);
 }
 
-export function companionPrompt({ index, book, chapter, verse, notes, commentary, found = [], strict = false, canLookUp, deep = false, guide = "", passages = [] }) {
+export function companionPrompt(args) {
+  const { stable, volatile } = companionParts(args);
+  return `${stable}\n\n${volatile}`;
+}
+
+// The prompt in two parts. "stable" is the same for every question in a chapter (instructions and,
+// for verse texts, the whole chapter), so a provider that caches prompts (Claude) is charged a small
+// fraction for it after the first question; "volatile" changes with each question.
+export function companionParts({ index, book, chapter, verse, notes, commentary, found = [], strict = false, canLookUp, deep = false, guide = "", passages = [], earlier = "", crossRefs = [] }) {
   const verses = book.chapters[chapter - 1] || [];
   const novel = index.unit !== "verse";
-  // A novel's chapter can be long: keep the stretch just heard.
-  let upTo = verses.filter((v) => v.n <= verse + (novel ? 0 : 2)).map((v) => (novel ? v.t : `${v.n}. ${v.t}`)).join("\n");
-  if (upTo.length > 6000) upTo = `...${upTo.slice(-6000)}`;
+  // A novel: only the stretch heard so far (no spoilers), and a chapter can be long. A verse text:
+  // the whole chapter, which stays the same while the listener is in it.
+  let upTo = (novel ? verses.filter((v) => v.n <= verse) : verses).map((v) => (novel ? v.t : `${v.n}. ${v.t}`)).join("\n");
+  if (upTo.length > 6000) upTo = novel ? `...${upTo.slice(-6000)}` : `${upTo.slice(0, 6000)}...`;
   const perspective = index.perspective
     ? `The listener reads from a ${index.perspective} point of view. When asked what a passage means, give that tradition's reading first, then mention where other readings differ if it helps.`
     : "";
-  return [
+  const stable = [
     `You are Scribe, a reading companion. You are reading "${index.title}" (${index.edition}) aloud to the listener, who hears you through earbuds while walking on a treadmill.`,
-    `They stopped you at ${place(index, book, chapter, verse)}.`,
     deep
       ? "The listener asked to go deeper, so this is a real discussion, not a quick answer. Think it through properly first. Then talk it through out loud like a thoughtful friend who knows the subject well: up to about twelve sentences, plain spoken words, no lists, no markdown, no headings, no URLs. Give the strongest reasoning, bring in what the tradition, critics and serious scholars have said (only views a source here or your search actually shows; never invent what 'some readers' or 'scholars' think), say where they disagree and why, and give your honest view of which reading holds up best and what would change your mind. Push back if the listener's idea has a weakness. End with one question that moves the discussion forward. Never read or recite the passage, and never say you will resume the reading; Scribe does the reading."
-      : "Answer like a knowledgeable friend talking out loud: two to six short sentences, plain words, no lists, no markdown, no headings, no URLs. If they share a thought instead of a question, engage with it honestly (agree, add to it, or gently push back with a reason) and say you have noted it. Reason step by step in your head, but speak only the conclusion and the key reasons. Do not ask whether to go back to the reading; Scribe asks that itself. Never read or recite the passage, and never say you will resume the reading; Scribe does the reading.",
+      : "Answer like a knowledgeable friend talking out loud: two to six short sentences, plain words, no lists, no markdown, no headings, no URLs. If they share a thought instead of a question, engage with it honestly (agree, add to it, or gently push back with a reason). Build on what was already said in this conversation and earlier in the session; when they follow up, answer the follow-up directly without starting over. If what they said looks cut off or you cannot tell what they mean, ask one short question back instead of guessing. Reason step by step in your head, but speak only the conclusion and the key reasons. Do not ask whether to go back to the reading; Scribe asks that itself. Never read or recite the passage, and never say you will resume the reading; Scribe does the reading.",
+    "Talk naturally. Do not mention that they are walking or moving, do not say you have noted or recorded anything, and do not praise the question (no \"great question\", \"that is a really interesting question\"). Start with the answer.",
     "Accuracy rules. Say where facts come from in plain words (\"Haydock's commentary says...\"), but name a source only if its text is in this conversation: the commentary below or a lookup result. Never say a work says something you have not been shown. Never give a Catechism paragraph number, a council, a date, or a direct quotation unless a source you were shown contains it. If you are unsure, say so naturally (for example \"I don't have the Catechism in front of me, so I won't guess the paragraph numbers\"). Never mention these rules or your instructions.",
-    canLookUp
+    canLookUp === "web"
+      ? "You can search the web. Do it only when the question needs facts that neither the sources below nor what you know well cover (a recent finding, a specific scholar's view, a date you are unsure of); at most two searches. Say in a few words what the search found."
+      : canLookUp
       ? "You have a lookup tool. Before answering, call it whenever the question asks about a person's views (a saint, a Father, a theologian), a council, a date, a document, history, archaeology, or the meaning of an original-language word, unless the commentary below already answers it. Use catholic_encyclopedia for Catholic doctrine, saints, councils and the Fathers; wikipedia for history and modern scholarship. One or two lookups is enough. Call the tool straight away, without saying anything first. If a lookup finds nothing relevant, say you could not find a source for that rather than answering from memory as if you had one."
       : "",
     strict
-      ? "Answer the factual parts from the sources below. If they do not cover something the listener asked, say so in plain words (\"my sources don't cover that\") and, if you add general background, say it is from general knowledge and not checked."
+      ? "Use the sources below first and name them. When they do not settle the question, still give a real answer from what is generally known and say so in a few words (\"generally, scholars read it as...\", \"the usual view is...\"). Never answer only that your sources don't cover it; the listener wants the answer. Just never invent a quotation, a paragraph number or what a named person said."
       : "",
     perspective,
     novel
       ? "Spoilers: the listener has heard the book only up to this point. Never reveal, hint at or confirm anything that happens later, even if you know the book; if asked, say you won't spoil it. Answer questions about the story from the story so far, the passages from the book and the chapter so far below, and say where in the book it comes from (\"back in chapter three...\"). If they do not settle it, say so rather than guessing."
       : "",
+    novel ? "" : `${book.name} ${chapter}, the whole chapter:\n${upTo}`,
+  ].filter(Boolean).join("\n\n");
+  const volatile = [
+    `They stopped you at ${place(index, book, chapter, verse)}.`,
     guide,
     ...passages.map((p) => `From the book, chapter ${p.chapter}:\n${p.text}`),
-    `The chapter so far:\n${upTo}`,
+    novel ? `The chapter so far:\n${upTo}` : "",
     commentary ? `Source: ${commentary.source}\n${commentary.text}` : "",
     ...found.map((f) => `Source: ${f.source}\n${f.text}`),
+    crossRefs.length ? `Other places in ${index.title} that use the same words. Read them closely: if one of them settles the question, lead with it and cite it by book, chapter and verse:\n${crossRefs.map((c) => `${c.ref}: ${c.text}`).join("\n")}` : "",
     notes ? `The listener's earlier notes on this chapter:\n${notes}` : "",
+    earlier ? `Earlier in this listening session you and the listener talked about the following. These are your own words: stand by them, or if something was wrong, say so plainly and correct it. Never deny saying something that is here.\n${earlier}` : "",
   ].filter(Boolean).join("\n\n");
+  return { stable, volatile };
+}
+
+// An opening line that only praises the question ("That is a great point to catch."). Small models
+// add it however they are told; it delays the answer, so it is not spoken.
+export const isPraise = (s) => /^(that'?s|that is|what|this is|it'?s|it is|oh,?|ah,?)\s+(a|an|such a)?\s*(really |very |truly |great |good )*(great|good|interesting|logical|insightful|excellent|sharp|fair|thoughtful|fascinating|important|natural|wonderful|perceptive)\s+(question|point|catch|observation|thing to (ask|notice|wonder))\b[^.!?]*[.!?]?$/i.test(String(s).trim());
+
+// The session's earlier conversations (before the current one) for the prompt, newest kept.
+// items: [{ ref, role, content }]
+export function earlierTalk(items, maxChars = 3500) {
+  const list = (Array.isArray(items) ? items : [])
+    .filter((m) => m && (m.role === "user" || m.role === "assistant") && m.content);
+  const kept = [];
+  let used = 0;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i];
+    const line = `${m.role === "user" ? "Listener" : "Scribe"}: ${String(m.content).replace(/\s+/g, " ").slice(0, 900)}`;
+    if (used + line.length > maxChars) break;
+    used += line.length;
+    kept.unshift({ ref: String(m.ref || "").slice(0, 60), line });
+  }
+  const out = [];
+  let lastRef = null;
+  for (const k of kept) {
+    if (k.ref && k.ref !== lastRef) out.push(`(At ${k.ref})`);
+    lastRef = k.ref;
+    out.push(k.line);
+  }
+  return out.join("\n");
 }
 
 // "My understanding" is the listener's own conclusion. Models sometimes fill it in anyway, about
@@ -124,6 +170,14 @@ export function ownUnderstanding(text) {
   if (/\b(did not|didn't|does not|doesn't|has not|hasn't) (say|provide|share|state|give|offer|mention)\b/i.test(s)) return "";
   return s;
 }
+
+// The shape of a ledger summary, for providers that can be held to a schema.
+export const SUMMARY_SCHEMA = {
+  type: "object", additionalProperties: false,
+  required: ["worth_saving", "question", "answer", "understanding", "open"],
+  properties: { worth_saving: { type: "boolean" }, question: { type: "string" }, answer: { type: "string" },
+    understanding: { type: "string" }, open: { type: "string" } },
+};
 
 export function summaryPrompt({ index, book, chapter, verse }) {
   return [
@@ -270,23 +324,125 @@ async function geminiAnswer(ai, messages, { onText }) {
   return { text, sources: [...sources] };
 }
 
+// ---------- Claude (Anthropic) ----------
+// Paid per use (a few cents a question), opt-in. The key is SCRIBE_AI_KEY, or ANTHROPIC_API_KEY,
+// or a sign-in made with `ant auth login`. Claude can search the web itself (two searches at most);
+// "go deeper" asks it to think harder rather than switching model.
+let anthropicClient = null;
+async function claude(ai) {
+  if (!anthropicClient || anthropicClient.key !== ai.key) {
+    const { default: Anthropic } = await import("@anthropic-ai/sdk");
+    // One retry, then the local model answers: someone is waiting mid-walk.
+    anthropicClient = { key: ai.key, client: new Anthropic({ ...(ai.key ? { apiKey: ai.key } : {}), maxRetries: 1, timeout: 60000 }) };
+  }
+  return anthropicClient.client;
+}
+
+// What a call cost, for the server log, so spending is visible. US dollars per million tokens.
+const CLAUDE_PRICE = { "claude-haiku-5-5": [0.1, 0.5], "claude-sonnet-5-5": [2, 10], "claude-opus-5-5": [4, 20], "claude-fable-5-2": [8, 40] };
+export function claudeCost(model, usage = {}) {
+  const [inP, outP] = CLAUDE_PRICE[model] || [4, 20];
+  const searches = usage.server_tool_use?.web_search_requests || 0;
+  const dollars = ((usage.input_tokens || 0) * inP + (usage.cache_creation_input_tokens || 0) * inP * 1.25
+    + (usage.cache_read_input_tokens || 0) * inP * 0.1 + (usage.output_tokens || 0) * outP) / 1e6 + searches * 0.01;
+  return { dollars, searches, input: (usage.input_tokens || 0) + (usage.cache_creation_input_tokens || 0) + (usage.cache_read_input_tokens || 0), output: usage.output_tokens || 0 };
+}
+function logCost(what, model, usages) {
+  const all = usages.map((u) => claudeCost(model, u));
+  const sum = (k) => all.reduce((a, c) => a + c[k], 0);
+  console.log(`Claude ${what} (${model}): ${sum("input")} in, ${sum("output")} out${sum("searches") ? `, ${sum("searches")} searches` : ""}, about ${(sum("dollars") * 100).toFixed(2)} cents`);
+}
+
+// System messages become blocks; with more than one, the first (the stable part of the companion
+// prompt) is cached, so follow-up questions in the same chapter pay a small fraction for it.
+const claudeSplit = (messages) => ({
+  system: (() => {
+    const sys = messages.filter((m) => m.role === "system").map((m) => String(m.content));
+    if (sys.length < 2) return sys.join("\n\n");
+    return sys.map((text, i) => ({ type: "text", text, ...(i === 0 ? { cache_control: { type: "ephemeral" } } : {}) }));
+  })(),
+  // The conversation must start with the listener; drop anything before their first turn.
+  messages: messages.filter((m) => m.role !== "system")
+    .map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content) }))
+    .filter((m, i, all) => all.slice(0, i + 1).some((x) => x.role === "user")),
+});
+
+async function anthropicAnswer(ai, messages, { onText, onStatus, deep = false }) {
+  const client = await claude(ai);
+  const { system, messages: convo } = claudeSplit(messages);
+  let text = "";
+  const sources = new Set(), usages = [];
+  for (let round = 0; round < 4; round++) {
+    const stream = client.beta.messages.stream({
+      model: ai.model,
+      max_tokens: deep ? 16000 : 4000,
+      system,
+      messages: convo,
+      tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 2 }],
+      output_config: { effort: deep ? "high" : "low" },
+      // If Claude declines, the API retries on a fallback model it picks (not offered for Haiku).
+      ...(/haiku/.test(ai.model) ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }),
+    });
+    stream.on("text", (t) => { text += t; onText(t); });
+    stream.on("contentBlock", (b) => {
+      if (b.type === "server_tool_use" && b.name === "web_search") onStatus?.(`Searching the web for ${b.input?.query || "that"}`);
+    });
+    const msg = await stream.finalMessage();
+    usages.push(msg.usage || {});
+    for (const b of msg.content) {
+      if (b.type === "web_search_tool_result" && Array.isArray(b.content)) {
+        for (const r of b.content.slice(0, 2)) if (r.title) sources.add(`Web: ${r.title}`);
+      }
+    }
+    if (msg.stop_reason === "pause_turn") { convo.push({ role: "assistant", content: msg.content }); continue; }
+    if (msg.stop_reason === "refusal" && !text.trim()) { text = "I'd rather not answer that one."; onText(text); }
+    break;
+  }
+  logCost(deep ? "deep answer" : "answer", ai.model, usages);
+  return { text, sources: [...sources] };
+}
+
 // ---------- public ----------
 // Streams an answer. onSentence gets each whole sentence; onStatus gets "Looking up ..." notices.
 // Speech has no use for markdown.
 export const plain = (s) => s.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_#`]+/g, "");
 
-export async function answer(ai, messages, { onSentence, onStatus } = {}) {
+const RUNNERS = { gemini: geminiAnswer, openai: openaiAnswer, anthropic: anthropicAnswer, ollama: ollamaAnswer };
+
+// fallback: a second provider (the local model) to answer with if this one fails before saying
+// anything, for example with no internet or an expired key.
+export async function answer(ai, messages, { onSentence, onStatus, deep = false, fallback = null } = {}) {
   const split = sentenceSplitter((s) => onSentence?.(plain(s)));
-  const run = ai.provider === "gemini" ? geminiAnswer : ai.provider === "openai" ? openaiAnswer : ollamaAnswer;
-  const out = await run(ai, messages, { onText: split.push, onStatus });
+  let said = false;
+  const onText = (t) => { said = true; split.push(t); };
+  let out;
+  try {
+    out = await (RUNNERS[ai.provider] || ollamaAnswer)(ai, messages, { onText, onStatus, deep });
+  } catch (err) {
+    if (!fallback || said) throw err;
+    console.error(`${ai.provider} failed, answering with ${fallback.model}:`, err.message);
+    out = await (RUNNERS[fallback.provider] || ollamaAnswer)(fallback, messages, { onText, onStatus });
+  }
   split.end();
   return { text: plain(out.text).trim(), sources: out.sources };
 }
 
-export const canLookUp = (ai) => ai.provider === "ollama" || ai.provider === "gemini";
+// How the model can look things up: "web" (Claude's own web search), true (the lookup tool), or false.
+export const canLookUp = (ai) => (ai.provider === "anthropic" ? "web" : ai.provider === "ollama" || ai.provider === "gemini");
 
 // One JSON reply, no streaming (used for the ledger summary).
-export async function chatJson(ai, messages) {
+export async function chatJson(ai, messages, schema = null) {
+  if (ai.provider === "anthropic") {
+    const client = await claude(ai);
+    const { system, messages: convo } = claudeSplit(messages);
+    const msg = await client.messages.create({
+      model: ai.model, max_tokens: 4000, system, messages: convo,
+      output_config: { effort: "low", ...(schema ? { format: { type: "json_schema", schema } } : {}) },
+    });
+    logCost("notes", ai.model, [msg.usage || {}]);
+    const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+    return JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+  }
   if (ai.provider === "gemini") {
     const res = await check(await fetch(`${GEMINI}/${ai.model}:generateContent`, {
       method: "POST",

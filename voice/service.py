@@ -86,7 +86,7 @@ class Engines:
                 text = str(seg.get("text", "")).strip()
                 pause = max(0, min(5000, int(seg.get("pause") or 0)))
                 if text:
-                    samples, rate = self.kokoro.create(text, voice=voice, speed=speed, lang=lang)
+                    samples, rate = self.kokoro.create(respell(text), voice=voice, speed=speed, lang=lang)
                     samples = trim(samples, rate)
                 else:
                     samples = np.zeros(0, dtype=np.float32)
@@ -123,6 +123,29 @@ class Engines:
         if text.lower().strip(" .!?,") in PHANTOM:
             return ""
         return text
+
+
+PRONOUNCE = HERE.parent / "texts" / "pronounce.json"
+_respell = {"mtime": None, "re": None, "words": {}}
+
+
+def respell(text):
+    """Swaps in spellings the voice says right (texts/pronounce.json), reloaded when it changes."""
+    import re
+    try:
+        mtime = PRONOUNCE.stat().st_mtime
+    except OSError:
+        return text
+    if mtime != _respell["mtime"]:
+        try:
+            words = json.loads(PRONOUNCE.read_text(encoding="utf-8")).get("words", {})
+        except (OSError, ValueError):
+            words = {}
+        _respell.update(mtime=mtime, words=words,
+                        re=re.compile(r"\b(" + "|".join(map(re.escape, sorted(words, key=len, reverse=True))) + r")\b") if words else None)
+    if not _respell["re"]:
+        return text
+    return _respell["re"].sub(lambda m: _respell["words"][m.group(1)], text)
 
 
 def trim(samples, rate, floor=0.01, keep_ms=40):
@@ -178,7 +201,7 @@ def make_handler(engines):
                     wav, marks = engines.tts(segments, str(req.get("voice", "")), speed)
                     return self.send(200, wav, "audio/wav", {"x-scribe-marks": json.dumps(marks)})
                 if url.path == "/stt":
-                    hint = parse_qs(url.query).get("hint", [""])[0][:80]
+                    hint = parse_qs(url.query).get("hint", [""])[0][:400]
                     t = time.time()
                     text = engines.stt(self.body(), hint)
                     return self.send(200, {"text": text, "ms": int((time.time() - t) * 1000)})

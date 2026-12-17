@@ -71,6 +71,27 @@ A session counts once you have listened for a minute or asked something.
 - End to end without touching your real notes: `node server/server.mjs --port 8141 --library <scratch folder>`,
   open http://localhost:8141, start reading, ask something, say continue, and check the chapter file.
 
+## Claude (optional, paid per use)
+
+The best answers and conversation, for a few cents a question. The reading voice does not change:
+Claude's API only does text, so Kokoro (or the phone) still reads.
+
+1. Make an account at console.anthropic.com, add a little credit, and set a monthly spend limit
+   there (Settings, Limits).
+2. Create an API key and put it in `.env`: `SCRIBE_AI_PROVIDER=anthropic` and
+   `SCRIBE_AI_KEY=<your key>`. (Or install the `ant` command and run `ant auth login` instead of a key.)
+   Leave out any `SCRIBE_DEEP_*` lines so "let's go deeper" uses Claude too.
+3. Optional: `SCRIBE_AI_MODEL=claude-sonnet-5-5` for cheaper, quicker answers (default
+   `claude-opus-5-5`).
+4. Restart the server; it prints `AI: anthropic claude-opus-5-5`.
+
+Cost: each Claude call prints a line in the server log (`%LOCALAPPDATA%\Scribe\server.log`) with its
+tokens and an estimated cost, for example `Claude answer (claude-sonnet-5-5): 9140 in, 252 out, about
+0.71 cents`. Follow-up questions in the same chapter are cheaper: the chapter is cached for five minutes.
+
+Questions, the passage and the conversation go to Anthropic. If Claude cannot be reached, the local
+model answers instead and the server log says so. Switch back with `SCRIBE_AI_PROVIDER=ollama`.
+
 ## Gemini (optional)
 
 1. Get a free API key at Google AI Studio (aistudio.google.com) with your own Google account.
@@ -142,6 +163,16 @@ narrator, stop when you speak, and answer from the book's text.
 4. Play it like any book. Removing it deletes the copy on this computer, never the original.
 
 The timed text stays in the cache folder and `texts/build/` (both outside git). Nothing is uploaded.
+
+## Talking hands-free with earbuds
+
+- Just start talking while it reads; it stops and listens. Or press the earbud once (the AirPods
+  stem): it stops and says "Yes?". Press again, or say "continue", to carry on.
+- Settings, Talking to Scribe, shows which microphone it listens with. With the phone in a pocket
+  the earbuds' microphone hears you best: pick it there. On some phones that switches Bluetooth to
+  call quality and the reading sounds thinner; if so, switch back.
+- A name read wrong: add it to `texts/pronounce.json` with a spelling the voice says right. It takes
+  effect on the next passage, no restart.
 
 ## Settings
 
