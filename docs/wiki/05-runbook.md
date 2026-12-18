@@ -174,6 +174,31 @@ The timed text stays in the cache folder and `texts/build/` (both outside git). 
 - A name read wrong: add it to `texts/pronounce.json` with a spelling the voice says right. It takes
   effect on the next passage, no restart.
 
+## Voices
+
+The PC voices (Kokoro) list four blends first, tagged "blend": two voices mixed into one, which
+often sounds warmer than either alone. They are defined in `BLENDS` in `voice/service.py`; add one
+by naming two or more voices with weights that add up to 1. Restart the voice service after a change.
+
+**Natural voices (Chatterbox).** With walkthrough step 3c done, the list starts with voices tagged
+"natural": "George (natural)" built in, plus one for each audio clip in `voice/clips/` (gitignored).
+To add a voice, drop in 10 to 20 seconds of one person reading calmly (WAV, MP3, FLAC, OGG or M4A,
+no music) and reopen the voice list; the file name becomes the voice's name. Use only voices you
+have the right to use: your own, someone who agreed, or a public domain recording (LibriVox).
+The voice service starts `voice/chatterbox_service.py` (port 8145) and keeps it loaded (about 4 GB
+of graphics memory). The speed slider works by stretching the audio without changing its pitch (ffmpeg's Rubber Band filter, or atempo). If the graphics card is
+full (another program's model in Ollama, for example), Chatterbox turns the job down and that
+part is read in a Kokoro voice instead (George's stand-in is Kokoro's George); after a slow
+passage it waits two minutes before trying again. `SCRIBE_CHATTERBOX=off` in `.env` turns it off.
+
+Verse texts are voiced a few sentences at a time (about 300 characters, `FLOW_CHARS` in
+`app/narration.js`), so the voice's rhythm carries across verses instead of starting fresh at each one.
+
+When you ask something, a soft hum plays straight away (a tone, not a voice: the `[hum]` segment,
+made by `hum()` in `voice/service.py`; `SCRIBE_HUM` in `.env` picks `om`, `bowl` or `pad`). It lasts
+1.3 s so it never holds up the answer. Words like "Let me think about that" come only if the answer
+is slow (3 s, or 1.5 s for "go deeper"). Phone voices skip the hum.
+
 ## Settings
 
 All in `.env.example` (copy to `.env`): port, host, library folder, text folder, AI provider, URL,

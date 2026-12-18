@@ -26,7 +26,7 @@ Design: `docs/wiki/03-architecture.md`. How to run it: `docs/wiki/05-runbook.md`
 | `texts/build_words.py` | Downloads an English word list (LibreOffice's US Hunspell dictionary) into `texts/build/_words.txt` for PDF words broken at a line end (gitignored, rebuilt; optional) |
 | `texts/pronounce.json` | Names the reading voice says wrong and the spelling it reads instead ("Lamech" as "Laymek"); used by `voice/service.py`, reloaded on change. Add words as you hear mistakes |
 | `texts/import_book.mjs` | Adds a book from a .txt or .epub into `texts/build/<id>/` (gitignored, stays on this computer), then runs `texts/study_book.mjs`: a large local model writes the study guide into the book's library folder (`_guide.md`, `_guide.json`) |
-| `voice/service.py` | Kokoro (reading voices) and Whisper (listening) on 127.0.0.1:8142, started by the server; `voice/.venv` and `voice/models` are gitignored and rebuilt (walkthrough 3b) |
+| `voice/service.py` | Kokoro (reading voices and blends, the thinking hum) and Whisper (listening) on 127.0.0.1:8142, started by the server; `voice/.venv` and `voice/models` are gitignored and rebuilt (walkthrough 3b). Natural voices: `voice/chatterbox_service.py` (Chatterbox on the graphics card, port 8145, its own `voice/chatterbox/.venv`, walkthrough 3c), started and kept warm by the voice service; voice clips to copy go in `voice/clips/` (gitignored) |
 | `voice/transcribe.py` | Writes out an audiobook as timed text for audiobook mode (Whisper on this computer, ffmpeg decoding); run by the server |
 | `tests/` | `node --test` tests for commands, echo check, ledger paths, narration, sessions, book import and spoiler-safe context; `tests/fixtures/` holds a short original story for them |
 | `.env.example` | Every setting with its default; copy to `.env` (ignored) |
@@ -39,7 +39,7 @@ gitignored in case a copy lands here.
 
 ## Test
 
-`npm test` (50 tests, no AI or network needed). Full check: `node server/server.mjs --library <scratch folder>`,
+`npm test` (52 tests, no AI or network needed). Full check: `node server/server.mjs --library <scratch folder>`,
 open http://localhost:8140, start reading, ask a question, say or click continue, and check that
 `Bible/Old Testament/01 Genesis/ch01.md` in the scratch folder gained one entry.
 

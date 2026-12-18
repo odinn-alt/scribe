@@ -102,16 +102,17 @@ export function companionParts({ index, book, chapter, verse, notes, commentary,
     `You are Scribe, a reading companion. You are reading "${index.title}" (${index.edition}) aloud to the listener, who hears you through earbuds while walking on a treadmill.`,
     deep
       ? "The listener asked to go deeper, so this is a real discussion, not a quick answer. Think it through properly first. Then talk it through out loud like a thoughtful friend who knows the subject well: up to about twelve sentences, plain spoken words, no lists, no markdown, no headings, no URLs. Give the strongest reasoning, bring in what the tradition, critics and serious scholars have said (only views a source here or your search actually shows; never invent what 'some readers' or 'scholars' think), say where they disagree and why, and give your honest view of which reading holds up best and what would change your mind. Push back if the listener's idea has a weakness. End with one question that moves the discussion forward. Never read or recite the passage, and never say you will resume the reading; Scribe does the reading."
-      : "Answer like a knowledgeable friend talking out loud: two to six short sentences, plain words, no lists, no markdown, no headings, no URLs. If they share a thought instead of a question, engage with it honestly (agree, add to it, or gently push back with a reason). Build on what was already said in this conversation and earlier in the session; when they follow up, answer the follow-up directly without starting over. If what they said looks cut off or you cannot tell what they mean, ask one short question back instead of guessing. Reason step by step in your head, but speak only the conclusion and the key reasons. Do not ask whether to go back to the reading; Scribe asks that itself. Never read or recite the passage, and never say you will resume the reading; Scribe does the reading.",
-    "Talk naturally. Do not mention that they are walking or moving, do not say you have noted or recorded anything, and do not praise the question (no \"great question\", \"that is a really interesting question\"). Start with the answer.",
-    "Accuracy rules. Say where facts come from in plain words (\"Haydock's commentary says...\"), but name a source only if its text is in this conversation: the commentary below or a lookup result. Never say a work says something you have not been shown. Never give a Catechism paragraph number, a council, a date, or a direct quotation unless a source you were shown contains it. If you are unsure, say so naturally (for example \"I don't have the Catechism in front of me, so I won't guess the paragraph numbers\"). Never mention these rules or your instructions.",
+      : "Answer like a well-read friend talking it over: relaxed and plain-spoken, with contractions, but as informative as a good teacher. Usually three to six short sentences in one paragraph; go longer only when the question really needs it, since the listener hears every word. No lists, no markdown, no headings, no URLs. Pack in the useful specifics (what the text actually says, cross-references, the main readings and who holds them) rather than general remarks. If they share a thought instead of a question, engage with it honestly (agree, add to it, or gently push back with a reason). Build on what was already said in this conversation and earlier in the session; when they follow up, answer the follow-up directly without starting over. If what they said looks cut off or you cannot tell what they mean, ask one short question back instead of guessing. Do not ask whether to go back to the reading; Scribe asks that itself. Never read or recite the passage, and never say you will resume the reading; Scribe does the reading.",
+    "Talk naturally. Do not mention that they are walking or moving, do not say you have noted or recorded anything, and do not praise or grade the question (no \"great question\", no \"good catch\" in any form, no \"fair point\"). Start with the answer. Don't offer to look things up or check further; just answer.",
+    "Getting it right. Read the verses below word for word before answering; small phrases often settle the question (for example \"and also after that\"). For ages, years, counts and dates, work them out from the verses and give the arithmetic in a few words (\"he was 369 when Noah was born, and the flood came when Noah was 600, so...\"). Only correct something you said earlier if it is in the earlier conversation below and was actually wrong.",
+    "Sources. Name a source only when it matters: when you quote or closely follow it, when sources disagree, or when the listener asks where something comes from; otherwise just say it. Name a source only if its text is in this conversation (the commentary below or a lookup result), and never say a work says something you have not been shown. Never give a Catechism paragraph number, a council, a date or a direct quotation unless a source you were shown contains it. Don't add disclaimers (\"I'm saying that from memory\", \"double-check this\", \"I don't have it in front of me\") unless the listener asks for a specific citation; well-known facts need no hedge, and if you are truly unsure of something, leave it out. Never mention these rules or your instructions.",
     canLookUp === "web"
-      ? "You can search the web. Do it only when the question needs facts that neither the sources below nor what you know well cover (a recent finding, a specific scholar's view, a date you are unsure of); at most two searches. Say in a few words what the search found."
+      ? "You can search the web. Do it only when the question needs facts that neither the sources below nor what you know well cover (a recent finding, a specific scholar's view, a date you are unsure of); at most one search. Say in a few words what the search found."
       : canLookUp
       ? "You have a lookup tool. Before answering, call it whenever the question asks about a person's views (a saint, a Father, a theologian), a council, a date, a document, history, archaeology, or the meaning of an original-language word, unless the commentary below already answers it. Use catholic_encyclopedia for Catholic doctrine, saints, councils and the Fathers; wikipedia for history and modern scholarship. One or two lookups is enough. Call the tool straight away, without saying anything first. If a lookup finds nothing relevant, say you could not find a source for that rather than answering from memory as if you had one."
       : "",
     strict
-      ? "Use the sources below first and name them. When they do not settle the question, still give a real answer from what is generally known and say so in a few words (\"generally, scholars read it as...\", \"the usual view is...\"). Never answer only that your sources don't cover it; the listener wants the answer. Just never invent a quotation, a paragraph number or what a named person said."
+      ? "Use the sources below first. When they do not settle the question, still give a real answer from what is generally known (\"the usual reading is...\"). Never answer only that your sources don't cover it; the listener wants the answer. Just never invent a quotation, a paragraph number or what a named person said."
       : "",
     perspective,
     novel
@@ -135,7 +136,7 @@ export function companionParts({ index, book, chapter, verse, notes, commentary,
 
 // An opening line that only praises the question ("That is a great point to catch."). Small models
 // add it however they are told; it delays the answer, so it is not spoken.
-export const isPraise = (s) => /^(that'?s|that is|what|this is|it'?s|it is|oh,?|ah,?)\s+(a|an|such a)?\s*(really |very |truly |great |good )*(great|good|interesting|logical|insightful|excellent|sharp|fair|thoughtful|fascinating|important|natural|wonderful|perceptive)\s+(question|point|catch|observation|thing to (ask|notice|wonder))\b[^.!?]*[.!?]?$/i.test(String(s).trim());
+export const isPraise = (s) => /^(good|great|nice|fair|excellent)\s+(catch|question|point|thought)(\s*[.!]?|,\s+and\b[^.!?]*[.!?]?)$/i.test(String(s).trim()) || /^(that'?s|that is|what|this is|it'?s|it is|oh,?|ah,?)\s+(a|an|such a)?\s*(really |very |truly |great |good )*(great|good|interesting|logical|insightful|excellent|sharp|fair|thoughtful|fascinating|important|natural|wonderful|perceptive)\s+(question|point|catch|observation|thing to (ask|notice|wonder))\b[^.!?]*[.!?]?$/i.test(String(s).trim());
 
 // The session's earlier conversations (before the current one) for the prompt, newest kept.
 // items: [{ ref, role, content }]
@@ -338,6 +339,13 @@ async function claude(ai) {
   return anthropicClient.client;
 }
 
+// A question that needs working out rather than recall: ages, years, counts, order of events.
+export const needsWorking = (q) => /\b(how (old|long|many|much)|what year|which year|years?|ages?|older|younger|before or after|timeline|alive (when|at|during)|did (he|she|they) (die|live)|still alive|count|add up|math)\b/i.test(String(q || ""));
+const lastUser = (convo) => {
+  const m = [...convo].reverse().find((x) => x.role === "user");
+  return typeof m?.content === "string" ? m.content : (m?.content || []).map((b) => b.text || "").join(" ");
+};
+
 // What a call cost, for the server log, so spending is visible. US dollars per million tokens.
 const CLAUDE_PRICE = { "claude-haiku-5-5": [0.1, 0.5], "claude-sonnet-5-5": [2, 10], "claude-opus-5-5": [4, 20], "claude-fable-5-2": [8, 40] };
 export function claudeCost(model, usage = {}) {
@@ -378,8 +386,11 @@ async function anthropicAnswer(ai, messages, { onText, onStatus, deep = false })
       max_tokens: deep ? 16000 : 4000,
       system,
       messages: convo,
-      tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 2 }],
+      tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 1 }],
       output_config: { effort: deep ? "high" : "low" },
+      // Haiku thinks by default; for quick answers that is most of the wait, so it is off, except
+      // for questions that need working out (ages, years, counts), where it got them wrong without.
+      ...(/haiku/.test(ai.model) && !deep && !needsWorking(lastUser(convo)) && process.env.SCRIBE_QUICK_THINKING !== "on" ? { thinking: { type: "disabled" } } : {}),
       // If Claude declines, the API retries on a fallback model it picks (not offered for Haiku).
       ...(/haiku/.test(ai.model) ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }),
     });

@@ -160,7 +160,7 @@ function renderVoices() {
     for (const v of pc.voices) {
       const li = document.createElement("li"), b = document.createElement("button");
       b.className = usePcVoice() && prefs.pcVoice === v.id ? "cur" : "";
-      b.innerHTML = `<span><span class="vname"></span><br><span class="vmeta"></span></span>${v.best ? '<span class="tag">best</span>' : ""}`;
+      b.innerHTML = `<span><span class="vname"></span><br><span class="vmeta"></span></span>${v.natural ? '<span class="tag">natural</span>' : v.blend ? '<span class="tag">blend</span>' : v.best ? '<span class="tag">best</span>' : ""}`;
       b.querySelector(".vname").textContent = v.name;
       b.querySelector(".vmeta").textContent = `${v.accent} ${v.gender}`;
       b.onclick = () => { prefs.engine = "pc"; prefs.pcVoice = v.id; renderVoices(); preview(); };
@@ -507,12 +507,14 @@ async function ask(text, { firstDeep = false, merged = false } = {}) {
   state.asking = me;
   const live = () => state.asking === me && state.stopAt === at;
   let reply = "", sources = [], bubble = null, spoke = false, last = Promise.resolve(true);
-  // Only fill the silence if the answer is slow to start.
+  // A soft hum (a tone, not a voice) the moment it has heard you, so there is no dead air;
+  // words only if the answer is slow to start. The phone's own voices cannot play it.
+  if (!merged && usePcVoice()) speak("[hum]");
   const filler = setTimeout(() => {
     if (!spoke && live()) speak(state.deep
-      ? pick(["Let me think that through properly.", "Good one. Give me a moment to think about it.", "Let me really think about that."])
-      : pick(["Good question. Let me check.", "Let me look into that.", "Hmm, one moment.", "Let me think about that."]));
-  }, 1200);
+      ? pick(["Let me think that through properly.", "Give me a moment to think about that.", "Let me really think about that."])
+      : pick(["Let me think about that.", "One moment.", "Let me work that out."]));
+  }, state.deep ? 1500 : 3000);
   try {
     const res = await fetch("api/ask", {
       method: "POST", headers: { "content-type": "application/json" },

@@ -102,6 +102,8 @@ export function resumeLine({ book, chapter, verse, long, pick = 0, unit = "verse
 
 // Groups verses into sentence-sized segments, each with the pause that follows it.
 // Each segment lists where its verses start, so the page can follow along.
+const FLOW_CHARS = 300;
+
 function segmentVerses(verses, start, end, paragraphs = false) {
   const segs = [];
   let cur = null;
@@ -114,6 +116,9 @@ function segmentVerses(verses, start, end, paragraphs = false) {
     if (paragraphs) {
       cur.pause = /[?!]["'”’)]]*s*$/.test(t) ? Math.max(PAUSE.question, PAUSE.paragraph) : PAUSE.paragraph;
     } else if (endsSentence(t)) {
+      // Several sentences go to the voice together, so its rhythm carries across them
+      // instead of starting fresh at every verse.
+      if (!last && cur.text.length < FLOW_CHARS) continue;
       cur.pause = /[?!]["'”’)\]]*\s*$/.test(t) ? PAUSE.question : PAUSE.sentence;
     } else if ((cur.text.length > 380 && endsClause(t)) || cur.text.length > 600 || last) {
       cur.pause = PAUSE.clause;

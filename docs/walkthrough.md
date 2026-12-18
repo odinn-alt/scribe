@@ -64,13 +64,32 @@ voice/.venv/Scripts/python.exe voice/service.py --setup
 **Check:** the last line is `Models ready in ...voice\models`. Skip this step and Scribe uses
 the phone's own voice and speech recognition instead.
 
+## 3c. Natural voices with Chatterbox (optional, needs an NVIDIA graphics card)
+
+Chatterbox reads in a voice copied from a short clip, and sounds more human than Kokoro. It runs
+on the graphics card in its own environment (about 5 GB) and downloads its model (about 3 GB) the
+first time. The PyTorch build below is for recent NVIDIA cards (CUDA 12.8).
+
+```
+py -3.13 -m venv voice/chatterbox/.venv
+voice/chatterbox/.venv/Scripts/python.exe -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128
+voice/chatterbox/.venv/Scripts/python.exe -m pip install chatterbox-tts --no-deps
+voice/chatterbox/.venv/Scripts/python.exe -m pip install "numpy>=2.0.0" librosa==0.11.0 s3tokenizer transformers==5.2.0 diffusers==0.29.0 "resemble-perth>=1.0.0" conformer==0.3.2 safetensors==0.5.3 spacy-pkuseg pykakasi==2.3.0 pyloudnorm omegaconf
+```
+
+`--no-deps` because chatterbox-tts pins an older PyTorch that does not support the newest cards;
+pip then warns about torch and gradio, which is expected.
+
+**Check:** after step 5, the voice list in the app starts with "George (natural)", and
+`curl http://127.0.0.1:8145/health` prints `"device": "cuda"`.
+
 ## 4. Tests
 
 ```
 npm test
 ```
 
-**Check:** `pass 50`, `fail 0`.
+**Check:** `pass 52`, `fail 0`.
 
 ## 5. Run
 

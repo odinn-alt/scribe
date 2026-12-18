@@ -102,3 +102,16 @@ test("an opening that only praises the question is dropped", () => {
   for (const s of ["That is one of the most debated parts of this passage.", "Good point, but the text says otherwise.", "The Nephilim appear in Numbers 13:33."])
     assert.equal(isPraise(s), false, s);
 });
+
+test("a 'good catch' opener is dropped, but not one that goes on to answer", () => {
+  assert.equal(isPraise("Good catch, and it's a fair thing to press on."), true);
+  assert.equal(isPraise("Good catch."), true);
+  assert.equal(isPraise("Good point, but the text says otherwise."), false);
+});
+
+test("questions that need working out are spotted", async () => {
+  const { needsWorking } = await import("../server/lib/ai.mjs");
+  assert.equal(needsWorking("How old was Methuselah, and did he die in the flood?"), true);
+  assert.equal(needsWorking("Was Noah alive when Abraham was born?"), true);
+  assert.equal(needsWorking("What is the firmament?"), false);
+});

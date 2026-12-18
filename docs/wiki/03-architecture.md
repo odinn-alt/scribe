@@ -206,6 +206,14 @@ None.
 so the GPU stays free for the answering model: Kokoro makes speech about 6 times faster than it
 plays; Whisper `small.en` turns a 4 second phrase into text in under a second.
 
+Natural voices (optional) come from Chatterbox, which needs the graphics card: a second service,
+`voice/chatterbox_service.py` on 127.0.0.1:8145, in its own environment because it needs a newer
+PyTorch than anything Kokoro uses. `voice/service.py` starts it, lists its voices (ids `cb_...`)
+and sends their text to it; each voice is a clip it copies (built-in ones are made once from a
+Kokoro voice into `voice/clips/_<name>.wav`). On an RTX 5070 Ti it makes about 18 s of reading in
+6 to 7 s with about 4 GB of graphics memory. When another program fills the card it answers 503
+and that passage is read by the voice's Kokoro stand-in, so reading never stops.
+
 - Speaking: each passage is requested when it is queued, one passage ahead, so the next one is
   ready when the current one ends (about 8 ms apart). The highlight follows the audio's position.
 - Listening: the phone keeps the mic open (with echo cancellation) and cuts it into utterances
