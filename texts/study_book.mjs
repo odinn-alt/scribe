@@ -33,7 +33,7 @@ for (const b of index.books) {
     let notes;
     for (let attempt = 1; attempt <= 2 && !notes; attempt++) {
       try {
-        const res = await fetch(`${config.ai.url.replace(/\/$/, "")}/api/chat`, {
+        const res = await fetch(`${config.local.url.replace(/\/$/, "")}/api/chat`, {
           method: "POST", headers: { "content-type": "application/json" },
           body: JSON.stringify({ model, stream: false, think: false, format: "json", keep_alive: "10m",
             options: { temperature: 0.2, num_ctx: 16384 },

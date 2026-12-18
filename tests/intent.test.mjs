@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classify, isEcho, reply } from "../app/intent.js";
+import { classify, isEcho, reply, unfinished } from "../app/intent.js";
 
 test("short commands are recognised", () => {
   const cases = {
@@ -42,4 +42,11 @@ test("reactions and stray phrases do not go to the AI", () => {
 test("asking to go deeper", () => {
   for (const said of ["let's go deeper", "Can we dig into that?", "okay let's talk this through", "I want to discuss this more", "go deeper"]) assert.equal(classify(said).kind, "deep", said);
   assert.equal(classify("why did they dig a well in Beersheba").kind, "talk");
+});
+
+test("a thought that trails off waits for the rest", () => {
+  for (const s of ["Can you take...", "So if all living creatures died except Noah and", "I wonder whether the", "Is it, um", "and the -"])
+    assert.equal(unfinished(s), true, s);
+  for (const s of ["What are Nephilim?", "Okay. Let's keep going.", "Who are the sons of God", "Tell me about Cain."])
+    assert.equal(unfinished(s), false, s);
 });

@@ -8,7 +8,8 @@ import path from "node:path";
 import { config, ROOT, deepReady } from "./lib/config.mjs";
 import { listTexts, readIndex, readBook, textSizes, fractionAt, coverFile } from "./lib/texts.mjs";
 import { appendEntry, chapterPath, readChapterNotes, readProgress, writeProgress } from "./lib/ledger.mjs";
-import { answer, chatJson, canLookUp, companionPrompt, summaryPrompt, planLookups, lookupStatus, ownUnderstanding } from "./lib/ai.mjs";
+import { answer, chatJson, canLookUp, companionParts, summaryPrompt, planLookups, lookupStatus, ownUnderstanding, earlierTalk, isPraise, SUMMARY_SCHEMA } from "./lib/ai.mjs";
+import { crossReferences } from "./lib/scripture.mjs";
 import { commentaryFor, lookup } from "./lib/sources.mjs";
 import { startSession, updateSession, addNoteToSession, reviewData, bookNotes } from "./lib/sessions.mjs";
 import { readGuide, guideContext, searchBook, guidePaths } from "./lib/study.mjs";
@@ -16,7 +17,7 @@ import { parseBook, saveBook, uniqueId, searchGutenberg, fetchGutenberg, guideJo
 import { audiobookSource, audiobookJobs, addedAudiobooks, audioFile } from "./lib/audiobooks.mjs";
 
 // While someone listens, guides wait and the quick model is kept ready (see guideJobs).
-const ollama = (body) => fetch(`${config.ai.url.replace(/\/$/, "")}/api/generate`, { method: "POST", headers: { "content-type": "application/json" },
+const ollama = (body) => fetch(`${config.local.url.replace(/\/$/, "")}/api/generate`, { method: "POST", headers: { "content-type": "application/json" },
   body: JSON.stringify(body), signal: AbortSignal.timeout(120000) }).then((r) => r.text()).catch(() => {});
 const jobs = guideJobs({ library: config.library, root: ROOT, quietMs: config.study.quietMin * 60000,
   onHold: async () => {
@@ -235,24 +236,37 @@ const routes = {
     const guide = novel ? readGuide(config.library, loc.index, loc.book) : null;
     const guideText = novel ? guideContext(guide, loc.chapter) : "";
     const passages = novel ? searchBook(loc.book, { chapter: loc.chapter, upTo: loc.verse, query: [question, ...history.slice(-2).map((m) => m.content)].join(" ") }) : [];
+    // A verse text: other verses that share the question's rare words (names, peoples, things).
+    const followUp = history.filter((m) => m.role === "user").slice(-1).map((m) => m.content).join(" ");
+    const crossRefs = novel ? [] : crossReferences(config.texts, loc.index.id, { bookId: loc.book.id, chapter: loc.chapter, query: `${question} ${followUp}` });
+    // What was said in this session's earlier conversations, so follow-ups across chapters work.
+    const earlier = earlierTalk(body.earlier);
     const ai = deep && deepReady() ? config.deep : config.ai;
     try {
       if (deep && ai === config.ai && body.firstDeep) line({ say: "The deeper model isn't set up yet, so this is the quick one." });
       // Look things up before answering, so facts come from sources rather than the model's memory.
-      let found = [];
+      let found = [], said = 0;
       if (config.lookupFirst && ai.provider === "ollama") {
         const plan = await planLookups(ai, { question, ref: `${loc.book.name} ${loc.chapter}:${loc.verse}`, history, index: loc.index });
         if (plan.length) line({ status: lookupStatus(plan) });
         found = (await Promise.all(plan.map((p) => lookup(p.source, p.query)))).filter((f) => f.source);
       }
+      const parts = companionParts({ ...loc, notes, commentary, found, strict: config.lookupFirst && !deep,
+        canLookUp: canLookUp(ai), deep, guide: guideText, passages, earlier, crossRefs });
+      // Claude caches the stable part (sent as its own block); others get one prompt.
+      const system = ai.provider === "anthropic"
+        ? [{ role: "system", content: parts.stable }, { role: "system", content: parts.volatile }]
+        : [{ role: "system", content: `${parts.stable}\n\n${parts.volatile}` }];
       const out = await answer(ai, [
-        { role: "system", content: companionPrompt({ ...loc, notes, commentary, found, strict: config.lookupFirst && !deep,
-          canLookUp: canLookUp(ai), deep, guide: guideText, passages }) },
+        ...system,
         ...history,
         { role: "user", content: question },
-      ], { onSentence: (text) => line({ say: text }), onStatus: (text) => line({ status: text }) });
+      ], { onSentence: (text) => { if (said++ || !isPraise(text)) line({ say: text }); else said = 0; }, onStatus: (text) => line({ status: text }),
+        deep, fallback: ai.provider === "ollama" ? null : config.local });
+      if (isPraise(out.text.split(/(?<=[.!?])\s+/)[0] || "")) out.text = out.text.replace(/^[^.!?]*[.!?]\s*/, "");
       const sources = [...(commentary ? [commentary.source] : []), ...(guideText ? [`Scribe's study guide (${guide.model})`] : []),
         ...[...new Set(passages.map((p) => p.chapter))].map((c) => `${loc.index.title}, chapter ${c}`),
+        ...crossRefs.filter((c) => out.text.includes(c.ref)).map((c) => `${loc.index.title}: ${c.ref}`),
         ...found.map((f) => f.source), ...out.sources];
       line({ done: true, reply: out.text, sources, deep: ai === config.deep });
     } catch (err) {
@@ -270,10 +284,10 @@ const routes = {
     let summary = {};
     try {
       const transcript = history.map((m) => `${m.role === "user" ? "Listener" : "Scribe"}: ${m.content}`).join("\n");
-      summary = await chatJson(config.ai, [
-        { role: "system", content: summaryPrompt(loc) },
-        { role: "user", content: transcript },
-      ]);
+      const msgs = [{ role: "system", content: summaryPrompt(loc) }, { role: "user", content: transcript }];
+      // Claude writes the notes too when it answers; the local model if it cannot be reached.
+      summary = await chatJson(config.ai, msgs, SUMMARY_SCHEMA)
+        .catch((err) => { if (config.ai.provider === "ollama") throw err; console.error("summary:", err.message); return chatJson(config.local, msgs); });
     } catch (err) {
       console.error("summary failed, saving the transcript only:", err.message);
     }

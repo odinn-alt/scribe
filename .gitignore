@@ -31,3 +31,6 @@ texts/build/
 # Voice service (Kokoro, Whisper): environment and models are rebuilt on each machine
 voice/.venv/
 voice/models/
+
+# voice clips you add for natural voices (may be other people's voices: keep local)
+voice/clips/

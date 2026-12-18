@@ -1,0 +1,23 @@
+{
+  "about": "Names the narrator's voice says wrong, and the spelling it reads instead. Whole words only, matched as written (capital first letter). Checked with the voice's own pronunciation engine (espeak-ng); add to it as you hear mistakes.",
+  "words": {
+    "Methuselah": "Mithoozela",
+    "Methushael": "Mathooshayel",
+    "Lamech": "Laymek",
+    "Japheth": "Jayfeth",
+    "Gihon": "Guyhon",
+    "Irad": "Eyerad",
+    "Adah": "Ada",
+    "Kenan": "Keenan",
+    "Canaan": "Kaynan",
+    "Canaanite": "Kaynanite",
+    "Canaanites": "Kaynanites",
+    "Melchizedek": "Melkizzedek",
+    "Nahor": "Nayhor",
+    "Cush": "Kush",
+    "Asshur": "Ashur",
+    "Eber": "Eeber",
+    "Chaldees": "Kaldeez",
+    "Chaldeans": "Kaldeeans"
+  }
+}

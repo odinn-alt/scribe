@@ -1,5 +1,5 @@
 // Scribe phone app: reads aloud, listens, talks, and asks the server to file notes.
-import { classify, isEcho, reply } from "./intent.js";
+import { classify, isEcho, reply, unfinished } from "./intent.js";
 import { renderNotes } from "./notes.js";
 import { planPassage, asText, sentenceStart, resumeLine } from "./narration.js";
 import { PcSpeaker, Listener, pcVoices, transcribe } from "./voice.js";
@@ -30,6 +30,9 @@ const prefs = {
   set engine(v) { localStorage.setItem("scribe.engine", v); },
   get pcVoice() { return localStorage.getItem("scribe.pcVoice") || "af_heart"; },
   set pcVoice(v) { localStorage.setItem("scribe.pcVoice", v); },
+  // Which microphone to listen with ("" = the phone's default).
+  get mic() { return localStorage.getItem("scribe.mic") || ""; },
+  set mic(v) { localStorage.setItem("scribe.mic", v); },
 };
 // This listening session, recorded per book in the library (see server/lib/sessions.mjs).
 const session = { id: null, questions: 0, readingMs: 0, readingFrom: 0, books: new Set(), timer: null };
@@ -42,6 +45,9 @@ const state = {
   mode: "idle",                   // idle | reading | listening | thinking | speaking
   session: false,
   history: [], stopAt: null,      // the conversation since reading stopped, and where it stopped
+  earlier: [],                    // this session's earlier conversations [{ ref, role, content }]
+  asking: null,                   // the answer in progress { seq, text, controller, spokeAt }
+  askSeq: 0,
   spoken: "",                     // what is being said out loud now (for echo checks)
   token: 0,                       // bumps on every stop, so late speech events are ignored
 };
@@ -154,7 +160,7 @@ function renderVoices() {
     for (const v of pc.voices) {
       const li = document.createElement("li"), b = document.createElement("button");
       b.className = usePcVoice() && prefs.pcVoice === v.id ? "cur" : "";
-      b.innerHTML = `<span><span class="vname"></span><br><span class="vmeta"></span></span>${v.best ? '<span class="tag">best</span>' : ""}`;
+      b.innerHTML = `<span><span class="vname"></span><br><span class="vmeta"></span></span>${v.natural ? '<span class="tag">natural</span>' : v.blend ? '<span class="tag">blend</span>' : v.best ? '<span class="tag">best</span>' : ""}`;
       b.querySelector(".vname").textContent = v.name;
       b.querySelector(".vmeta").textContent = `${v.accent} ${v.gender}`;
       b.onclick = () => { prefs.engine = "pc"; prefs.pcVoice = v.id; renderVoices(); preview(); };
@@ -240,6 +246,32 @@ function stopSpeaking() {
   clearTimeout(offerTimer);
 }
 
+// Natural voices (Chatterbox) load only when needed and unload after a few idle minutes. While one
+// loads, its Kokoro stand-in reads; "Loading voice" shows only if nothing is playing yet.
+const natural = { watching: false, readyAt: 0 };
+async function watchNaturalVoice() {
+  if (!usePcVoice() || !prefs.pcVoice.startsWith("cb_") || natural.watching || Date.now() - natural.readyAt < 60_000) return;
+  natural.watching = true;
+  // While it loads, the voice's Kokoro stand-in reads, so this shows only if nothing is playing yet.
+  const show = (on) => {
+    if (on && (state.mode === "reading" || state.mode === "speaking")) on = false;
+    ui.status.textContent = on ? "Loading voice" : LABEL[state.mode];
+    ui.status.className = on ? "status loading" : `status ${state.mode}`;
+  };
+  try {
+    let s = await fetch("api/voice/natural/warm", { method: "POST" }).then((r) => r.json());
+    for (let i = 0; i < 180 && (s.state === "loading" || (s.state === "off" && !s.note)); i++) {
+      show(true);
+      await new Promise((r) => setTimeout(r, 1000));
+      s = await fetch("api/voice/natural").then((r) => r.json());
+    }
+    if (s.state === "ready") natural.readyAt = Date.now();
+  } catch { /* the reading itself reports problems */ } finally {
+    natural.watching = false;
+    show(false);
+  }
+}
+
 // Queues speech: plain text, or narration segments [{ text, pause }] (PC voices honour the pauses).
 // PC voices report the playback position (ontime); phone voices report word boundaries, if any.
 function enqueue(what, { onstart, ontime, onboundary, onend } = {}) {
@@ -247,6 +279,7 @@ function enqueue(what, { onstart, ontime, onboundary, onend } = {}) {
   const segments = typeof what === "string" ? [{ text: what, pause: 0 }] : what;
   const plain = segments.map((s) => s.text).join(" ");
   if (usePcVoice()) {
+    watchNaturalVoice();
     pc.speaker.enqueue({ segments: segments.map(({ text, pause }) => ({ text, pause })) }, { voice: prefs.pcVoice, speed: prefs.rate }, {
       onstart: () => { if (token === state.token) { state.spoken = plain; onstart?.(); } },
       ontime: (ms, marks) => { if (token === state.token) ontime?.(ms, marks); },
@@ -415,9 +448,14 @@ function offerToContinue(delay = 6000) {
 // File the conversation into the ledger, without holding up the reading.
 function closeConversation() {
   const at = state.stopAt, history = state.history;
+  cancelAsk();
   state.stopAt = null; state.history = []; state.offered = false; state.deep = false;
   clearTimeout(offerTimer);
   if (!at || !history.some((m) => m.role === "user")) return;
+  // Keep it for the rest of the session, so a later question can refer back to it.
+  const where = prose() ? `chapter ${at.chapter}` : `${state.book.name} ${at.chapter}:${at.verse}`;
+  state.earlier.push(...history.map(({ role, content }) => ({ ref: where, role, content })));
+  if (state.earlier.length > 60) state.earlier = state.earlier.slice(-60);
   const sources = history.flatMap((m) => m.sources || []);
   api("close", { textId: state.textId, ...at, sessionId: session.id,
     history: history.map(({ role, content }) => ({ role, content })), sources })
@@ -478,23 +516,39 @@ async function handle(text, { said = true } = {}) {
   }
 }
 
-async function ask(text, { firstDeep = false } = {}) {
+// Drops the answer in progress (the listener carried on talking, or moved on).
+function cancelAsk() {
+  const a = state.asking;
+  if (!a) return null;
+  state.asking = null;
+  a.controller.abort();
+  a.bubble?.remove();
+  return a;
+}
+
+async function ask(text, { firstDeep = false, merged = false } = {}) {
   setMode("thinking");
-  session.questions++;
+  if (!merged) session.questions++;
   const at = state.stopAt;
+  const me = { seq: ++state.askSeq, text, controller: new AbortController(), spokeAt: 0, bubble: null };
+  state.asking = me;
+  const live = () => state.asking === me && state.stopAt === at;
   let reply = "", sources = [], bubble = null, spoke = false, last = Promise.resolve(true);
-  // Only fill the silence if the answer is slow to start.
+  // A soft hum (a tone, not a voice) the moment it has heard you, so there is no dead air;
+  // words only if the answer is slow to start. The phone's own voices cannot play it.
+  if (!merged && usePcVoice()) speak("[hum]");
   const filler = setTimeout(() => {
-    if (!spoke && state.stopAt === at) speak(state.deep
-      ? pick(["Let me think that through properly.", "Good one. Give me a moment to think about it.", "Let me really think about that."])
-      : pick(["Good question. Let me check.", "Let me look into that.", "Hmm, one moment.", "Let me think about that."]));
-  }, 1200);
+    if (!spoke && live()) speak(state.deep
+      ? pick(["Let me think that through properly.", "Give me a moment to think about that.", "Let me really think about that."])
+      : pick(["Let me think about that.", "One moment.", "Let me work that out."]));
+  }, state.deep ? 1500 : 3000);
   try {
     const res = await fetch("api/ask", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ textId: state.textId, bookId: at.bookId, chapter: at.chapter, verse: at.verse,
         history: state.history.map(({ role, content }) => ({ role, content })), utterance: text,
-        deep: Boolean(state.deep), firstDeep }),
+        earlier: state.earlier.slice(-24), deep: Boolean(state.deep), firstDeep }),
+      signal: me.controller.signal,
     });
     if (!res.ok) throw new Error(res.status);
     const reader = res.body.getReader(), dec = new TextDecoder();
@@ -506,11 +560,11 @@ async function ask(text, { firstDeep = false } = {}) {
       let i;
       while ((i = buf.indexOf("\n")) >= 0) {
         const msg = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
-        if (state.stopAt !== at) return; // they moved on; drop the rest
+        if (!live()) return; // they moved on or kept talking; drop the rest
         if (msg.status) log("system", msg.status);
         if (msg.say) {
           clearTimeout(filler);
-          if (!bubble) { bubble = log("assistant", ""); setMode("speaking"); }
+          if (!bubble) { bubble = me.bubble = log("assistant", ""); me.spokeAt = Date.now(); setMode("speaking"); }
           reply += (reply ? " " : "") + msg.say;
           bubble.textContent = reply;
           spoke = true;
@@ -521,16 +575,44 @@ async function ask(text, { firstDeep = false } = {}) {
       }
     }
     clearTimeout(filler);
+    if (!live()) return;
     if (sources.length) log("system", `Sources: ${sources.join("; ")}`);
     state.history.push({ role: "user", content: text }, { role: "assistant", content: reply, sources });
+    me.bubble = null; // the answer is complete: it stays on screen and in the conversation
     if (spoke) await last;
-    if (state.stopAt !== at) return;
+    if (state.asking === me) state.asking = null;
+    if (state.stopAt !== at || state.asking) return;
     if (state.mode === "speaking" || state.mode === "thinking") setMode("listening");
     offerToContinue();
   } catch (e) {
     clearTimeout(filler);
-    if (state.stopAt === at) await say("I could not reach the AI on your computer. Check that the Scribe server is running.");
+    if (e.name === "AbortError" || !live()) return;
+    state.asking = null;
+    await say("I could not reach the AI on your computer. Check that the Scribe server is running.");
   }
+}
+
+// The listener spoke while Scribe was thinking or answering. If it came hard on the heels of
+// their last words (the answer had not started, or had only just started), it is the rest of the
+// same thought: drop that answer and ask again with the whole thing. Otherwise they are cutting
+// in with something new: stop, keep what was said so far, and take the new words.
+function cutIn(text) {
+  const a = state.asking;
+  if (!a) return { text, merged: false };
+  const sameThought = !a.spokeAt || Date.now() - a.spokeAt < 4000;
+  const said = a.bubble?.textContent || "";
+  cancelAsk();
+  stopSpeaking();
+  // If the answer had already been written in full, it is in the conversation: take it back out.
+  const h = state.history, inHistory = h.at(-2)?.role === "user" && h.at(-2).content === a.text;
+  const full = inHistory ? h.splice(-2, 2)[1].content : "";
+  if (sameThought) return { text: `${a.text.replace(/(\.\.\.|…)\s*$/, "")} ${text}`.trim(), merged: true };
+  const heard = said || full;
+  if (heard) {
+    if (said) log("assistant", `${said} …`);
+    h.push({ role: "user", content: a.text }, { role: "assistant", content: `${heard} (the listener cut in here)` });
+  }
+  return { text, merged: false };
 }
 
 // ---------- listening ----------
@@ -540,6 +622,50 @@ const MIC_FAIL = { "not-allowed": "Microphone permission is off for this site.",
   "service-not-allowed": "This browser has no speech recognition service on this phone.",
   "network": "Speech recognition needs a service this phone does not have.",
   "audio-capture": "No microphone found.", "language-not-supported": "English speech recognition is not installed." };
+// Everything the listener says comes through here. A thought that trails off ("so if they all
+// died in the flood...") is held for a moment in case more is coming; words spoken while Scribe
+// is thinking or answering either finish the last thought or cut in (see cutIn).
+let pending = null, pendingTimer = null;
+const WAIT_FOR_MORE = 2500;
+function flushPending() {
+  clearTimeout(pendingTimer);
+  const t = pending;
+  pending = null;
+  ui.heard.textContent = "";
+  if (t) routeSpeech(t);
+}
+function onHeard(text) {
+  clearTimeout(pendingTimer);
+  if (pending) { text = `${pending.replace(/(\.\.\.|…|-)\s*$/, "")} ${text}`; pending = null; }
+  if (classify(text).kind === "talk" && unfinished(text)) {
+    pending = text;
+    ui.heard.textContent = text;
+    if (state.mode === "reading" || (state.mode === "speaking" && !state.asking)) interrupt();
+    pendingTimer = setTimeout(flushPending, WAIT_FOR_MORE);
+    return;
+  }
+  routeSpeech(text);
+}
+function routeSpeech(text) {
+  const kind = classify(text).kind;
+  if (state.asking) {
+    if (kind === "talk" || kind === "fragment") {
+      const next = cutIn(text);
+      log("user", text);
+      return ask(next.text, { merged: next.merged });
+    }
+    cancelAsk();
+  }
+  return handle(text);
+}
+// Names from the chapter being read, so Whisper spells "Nephilim" rather than "Nephilines".
+function sttHint() {
+  const verses = state.book?.chapters?.[state.chapter - 1] || [];
+  const names = new Set();
+  for (const v of verses) for (const m of String(v.t).matchAll(/(?<=[a-z,;]\s)([A-Z][a-z]{3,})/g)) names.add(m[1]);
+  return [state.book?.name, ...[...names].slice(0, 25)].filter(Boolean).join(", ");
+}
+
 // With the PC voice service: the mic is cut into utterances on the phone and Whisper reads them.
 // When someone starts talking, the reading holds; if it was only noise or our own voice, it carries on.
 let listener = null;
@@ -548,6 +674,7 @@ async function startWhisper() {
   listener = new Listener({
     onSpeechStart: () => {
       clearTimeout(offerTimer);
+      clearTimeout(pendingTimer); // they are finishing the thought: wait for it
       if (state.mode === "reading" || state.mode === "speaking") {
         if (usePcVoice()) { pc.speaker.hold(); state.held = true; } else interrupt();
       }
@@ -555,23 +682,27 @@ async function startWhisper() {
     },
     onUtterance: async (pcm) => {
       let text = "";
-      try { text = (await transcribe(pcm, state.book?.name)).trim(); } catch { text = ""; }
-      ui.heard.textContent = "";
+      try { text = (await transcribe(pcm, sttHint())).trim(); } catch { text = ""; }
+      ui.heard.textContent = pending || "";
       const kind = classify(text).kind;
       // Echo, a stray phrase from the room, or a reaction while it reads ("wow"): keep reading.
-      const noise = !text || (state.spoken && isEcho(text, state.spoken)) || kind === "fragment"
-        || (kind === "remark" && (state.held || state.mode === "reading"));
+      // A short phrase right after an unfinished one, or while Scribe is answering, is the rest
+      // of the thought, not noise.
+      const midThought = Boolean(pending || state.asking);
+      const noise = !text || (state.spoken && isEcho(text, state.spoken)) || (kind === "fragment" && !midThought)
+        || (kind === "remark" && (state.held || state.mode === "reading" || (state.asking && !pending)));
       if (state.held) {
         state.held = false;
-        if (noise) return pc.speaker.resume();
+        if (noise && !pending) return pc.speaker.resume();
       }
-      if (noise || state.mode === "thinking") return;
-      handle(text);
+      if (noise) return pending ? flushPending() : undefined;
+      onHeard(text);
     },
-  });
+  }, { endMs: 1300, deviceId: prefs.mic });
   try {
     await listener.start();
-    ui.micInfo.textContent = "Listening through Whisper on your computer.";
+    ui.micInfo.textContent = `Listening with: ${listener.micName || "the phone's microphone"}. Whisper on your computer turns it into words.`;
+    fillMics();
   } catch (e) {
     listener = null;
     micBlocked = true;
@@ -579,6 +710,24 @@ async function startWhisper() {
     log("system", ui.micInfo.textContent);
   }
 }
+// The microphone list in Settings (names are only shown once the microphone is allowed).
+async function fillMics() {
+  const sel = $("mic");
+  if (!sel || !navigator.mediaDevices?.enumerateDevices) return;
+  const mics = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter((d) => d.kind === "audioinput" && d.label);
+  if (!mics.length) return;
+  sel.innerHTML = "";
+  sel.append(new Option("Phone's choice (default)", ""));
+  for (const m of mics) if (m.deviceId !== "default" && m.deviceId !== "communications") sel.append(new Option(m.label, m.deviceId));
+  sel.value = [...sel.options].some((o) => o.value === prefs.mic) ? prefs.mic : "";
+  $("micField").hidden = false;
+  sel.onchange = () => {
+    prefs.mic = sel.value;
+    if (listener) { stopListening(); startListening(); }
+  };
+}
+navigator.mediaDevices?.addEventListener?.("devicechange", () => fillMics());
+
 function stopListening() { listener?.stop(); listener = null; rec?.stop(); rec = null; }
 
 function startListening() {
@@ -599,8 +748,7 @@ function startListening() {
       return;
     }
     ui.heard.textContent = "";
-    if (state.mode === "thinking") return;
-    handle(heard);
+    onHeard(heard);
   };
   rec.onerror = (e) => {
     if (MIC_FAIL[e.error]) {
@@ -634,7 +782,12 @@ function earbuds() {
   silence.loop = true;
   silence.play().catch(() => {});
   navigator.mediaSession.metadata = new MediaMetadata({ title: "Scribe", artist: state.index.title });
-  const toggle = () => (state.mode === "reading" ? interrupt() : handle("continue", { said: false }));
+  // A press while reading stops and listens, and says so, since the phone is in a pocket.
+  const toggle = () => {
+    if (state.mode !== "reading") return handle("continue", { said: false });
+    interrupt();
+    say(pick(["Yes?", "Go ahead.", "I'm listening."]));
+  };
   navigator.mediaSession.setActionHandler("play", toggle);
   navigator.mediaSession.setActionHandler("pause", toggle);
 }
@@ -653,6 +806,7 @@ window.addEventListener("pagehide", () => sessionReport(true));
 
 async function startSession() {
   state.session = true;
+  state.earlier = [];
   Object.assign(session, { id: null, questions: 0, readingMs: 0, readingFrom: 0, books: new Set([state.book.id]) });
   api("session", { action: "start", textId: state.textId, bookId: state.book.id, chapter: state.chapter, verse: current().n })
     .then((r) => { session.id = r.id; }).catch(() => {});
@@ -1164,4 +1318,4 @@ ui.page.addEventListener("click", (e) => {
 })();
 
 // For testing without a microphone.
-window.scribe = { handle, state, read, interrupt, pc, prefs };
+window.scribe = { handle, heard: onHeard, state, read, interrupt, pc, prefs };

@@ -46,18 +46,30 @@ export const config = {
   // Study guides: a large local model, run only while nobody is listening (see guideJobs).
   study: { model: env.SCRIBE_STUDY_MODEL || "qwen3.8:27b", quietMin: Number(env.SCRIBE_GUIDE_QUIET_MIN || 3) },
   ai: {
-    provider: env.SCRIBE_AI_PROVIDER || "ollama", // "ollama", "openai" (any OpenAI-compatible endpoint) or "gemini"
+    // "ollama" (a model on this computer, free, the default), "anthropic" (Claude, paid per use),
+    // "gemini", or "openai" (any OpenAI-compatible endpoint).
+    provider: env.SCRIBE_AI_PROVIDER || "ollama",
     url: env.SCRIBE_AI_URL || "http://localhost:11434",
-    model: env.SCRIBE_AI_MODEL || (env.SCRIBE_AI_PROVIDER === "gemini" ? "gemini-flash-latest" : "gemma4:12b"),
-    key: env.SCRIBE_AI_KEY || "",
+    model: env.SCRIBE_AI_MODEL || ({ gemini: "gemini-flash-latest", anthropic: "claude-opus-5-5" }[env.SCRIBE_AI_PROVIDER] ?? "gemma4:12b"),
+    key: env.SCRIBE_AI_KEY || (env.SCRIBE_AI_PROVIDER === "anthropic" ? env.ANTHROPIC_API_KEY || "" : ""),
   },
-  // "Let's go deeper": a stronger model for longer discussion. Gemini's free tier by default;
-  // without a key Scribe says so and answers with the local model.
+  // The model on this computer: the default, and what answers if a paid provider fails (no
+  // internet, an expired key).
+  local: {
+    provider: "ollama",
+    url: env.SCRIBE_LOCAL_URL || (env.SCRIBE_AI_PROVIDER && env.SCRIBE_AI_PROVIDER !== "ollama" ? "http://localhost:11434" : env.SCRIBE_AI_URL || "http://localhost:11434"),
+    model: env.SCRIBE_LOCAL_MODEL || (!env.SCRIBE_AI_PROVIDER || env.SCRIBE_AI_PROVIDER === "ollama" ? env.SCRIBE_AI_MODEL || "gemma4:12b" : "gemma4:12b"),
+    key: "",
+  },
+  // "Let's go deeper": a stronger model for longer discussion. With Claude answering, the same
+  // model thinks harder. Otherwise Gemini's free tier; without a key Scribe says so and answers
+  // with the quick model.
   deep: {
-    provider: env.SCRIBE_DEEP_PROVIDER || "gemini",
+    provider: env.SCRIBE_DEEP_PROVIDER || (env.SCRIBE_AI_PROVIDER === "anthropic" ? "anthropic" : "gemini"),
     url: env.SCRIBE_DEEP_URL || env.SCRIBE_AI_URL || "http://localhost:11434",
-    model: env.SCRIBE_DEEP_MODEL || (((env.SCRIBE_DEEP_PROVIDER || "gemini") === "gemini") ? "gemini-flash-latest" : "qwen3.6:35b-a3b"),
-    key: env.SCRIBE_DEEP_KEY || "",
+    model: env.SCRIBE_DEEP_MODEL || ({ gemini: "gemini-flash-latest", anthropic: env.SCRIBE_AI_MODEL || "claude-opus-5-5" }[env.SCRIBE_DEEP_PROVIDER || (env.SCRIBE_AI_PROVIDER === "anthropic" ? "anthropic" : "gemini")] ?? "qwen3.6:35b-a3b"),
+    key: env.SCRIBE_DEEP_KEY || ((env.SCRIBE_DEEP_PROVIDER || env.SCRIBE_AI_PROVIDER) === "anthropic" ? env.SCRIBE_AI_KEY || env.ANTHROPIC_API_KEY || "" : ""),
   },
 };
+// Gemini needs a key. Claude can also use an `ant auth login` sign-in, so it counts as ready.
 export const deepReady = (c = config) => c.deep.provider !== "gemini" || Boolean(c.deep.key);

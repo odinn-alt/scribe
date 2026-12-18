@@ -1,0 +1,1 @@
+{ "id": "tiny", "title": "Tiny Bible", "unit": "verse", "books": [{ "id": "gen", "name": "Genesis" }, { "id": "num", "name": "Numbers" }] }

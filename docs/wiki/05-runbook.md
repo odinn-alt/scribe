@@ -71,6 +71,27 @@ A session counts once you have listened for a minute or asked something.
 - End to end without touching your real notes: `node server/server.mjs --port 8141 --library <scratch folder>`,
   open http://localhost:8141, start reading, ask something, say continue, and check the chapter file.
 
+## Claude (optional, paid per use)
+
+The best answers and conversation, for a few cents a question. The reading voice does not change:
+Claude's API only does text, so Kokoro (or the phone) still reads.
+
+1. Make an account at console.anthropic.com, add a little credit, and set a monthly spend limit
+   there (Settings, Limits).
+2. Create an API key and put it in `.env`: `SCRIBE_AI_PROVIDER=anthropic` and
+   `SCRIBE_AI_KEY=<your key>`. (Or install the `ant` command and run `ant auth login` instead of a key.)
+   Leave out any `SCRIBE_DEEP_*` lines so "let's go deeper" uses Claude too.
+3. Optional: `SCRIBE_AI_MODEL=claude-sonnet-5-5` for cheaper, quicker answers (default
+   `claude-opus-5-5`).
+4. Restart the server; it prints `AI: anthropic claude-opus-5-5`.
+
+Cost: each Claude call prints a line in the server log (`%LOCALAPPDATA%\Scribe\server.log`) with its
+tokens and an estimated cost, for example `Claude answer (claude-sonnet-5-5): 9140 in, 252 out, about
+0.71 cents`. Follow-up questions in the same chapter are cheaper: the chapter is cached for five minutes.
+
+Questions, the passage and the conversation go to Anthropic. If Claude cannot be reached, the local
+model answers instead and the server log says so. Switch back with `SCRIBE_AI_PROVIDER=ollama`.
+
 ## Gemini (optional)
 
 1. Get a free API key at Google AI Studio (aistudio.google.com) with your own Google account.
@@ -142,6 +163,53 @@ narrator, stop when you speak, and answer from the book's text.
 4. Play it like any book. Removing it deletes the copy on this computer, never the original.
 
 The timed text stays in the cache folder and `texts/build/` (both outside git). Nothing is uploaded.
+
+## Talking hands-free with earbuds
+
+- Just start talking while it reads; it stops and listens. Or press the earbud once (the AirPods
+  stem): it stops and says "Yes?". Press again, or say "continue", to carry on.
+- Settings, Talking to Scribe, shows which microphone it listens with. With the phone in a pocket
+  the earbuds' microphone hears you best: pick it there. On some phones that switches Bluetooth to
+  call quality and the reading sounds thinner; if so, switch back.
+- A name read wrong: add it to `texts/pronounce.json` with a spelling the voice says right. It takes
+  effect on the next passage, no restart.
+
+## Voices
+
+The PC voices (Kokoro) list four blends first, tagged "blend": two voices mixed into one, which
+often sounds warmer than either alone. They are defined in `BLENDS` in `voice/service.py`; add one
+by naming two or more voices with weights that add up to 1. Restart the voice service after a change.
+
+**Natural voices (Chatterbox).** With walkthrough step 3c done, the list starts with voices tagged
+"natural": "George (natural)" built in, plus one for each audio clip in `voice/clips/` (gitignored).
+To add a voice, drop in 10 to 20 seconds of one person reading calmly (WAV, MP3, FLAC, OGG or M4A,
+no music) and reopen the voice list; the file name becomes the voice's name. Use only voices you
+have the right to use: your own, someone who agreed, or a public domain recording (LibriVox).
+Chatterbox is loaded only when a natural voice has to speak (you press play, or an answer is
+read aloud) and unloaded after `SCRIBE_VOICE_IDLE_MINUTES` (default 5) with nothing spoken; it is
+not started with the server and never restarted while idle. Loading takes about 11 s; meanwhile
+the voice's Kokoro stand-in reads (for George, Kokoro's George, matched to Chatterbox's pace and
+loudness), so the first words come about 2 s after you press play and the voice changes once,
+at the first passage asked for after Chatterbox is ready. "Loading voice" shows in the status
+line only if nothing is playing yet. After that each passage is ready well before the previous
+one ends. While loaded
+it uses about 4 GB of graphics memory and almost no RAM (it hands its idle pages back to Windows
+after each passage). It is not started at all if the graphics card has less than
+`SCRIBE_CHATTERBOX_MIN_FREE_MB` (default 4500) free, for example while a large Ollama model is
+loaded: the voice's Kokoro stand-in reads instead (George's is Kokoro's George), and it looks
+again half a minute later. Check its state with `curl http://127.0.0.1:8142/natural`.
+`SCRIBE_CHATTERBOX=off` in `.env` turns natural voices off.
+
+The speed slider works for natural voices by stretching the audio without changing its pitch
+(ffmpeg's Rubber Band filter, or atempo).
+
+Verse texts are voiced a few sentences at a time (about 300 characters, `FLOW_CHARS` in
+`app/narration.js`), so the voice's rhythm carries across verses instead of starting fresh at each one.
+
+When you ask something, a soft hum plays straight away (a tone, not a voice: the `[hum]` segment,
+made by `hum()` in `voice/service.py`; `SCRIBE_HUM` in `.env` picks `om`, `bowl` or `pad`). It lasts
+1.3 s so it never holds up the answer. Words like "Let me think about that" come only if the answer
+is slow (3 s, or 1.5 s for "go deeper"). Phone voices skip the hum.
 
 ## Settings
 

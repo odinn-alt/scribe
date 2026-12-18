@@ -17,8 +17,8 @@ on the verse you stopped at, plus live lookups in Wikipedia and the 1913 Catholi
 says where an answer comes from and does not guess references it was not given.
 
 Free to run: the phone's own voice and speech recognition, and an AI model on your own computer
-through [Ollama](https://ollama.com). No accounts, no subscriptions. Gemini with Google Search is an
-opt-in setting.
+through [Ollama](https://ollama.com). No accounts, no subscriptions. Claude (paid per use) and Gemini with Google Search are
+opt-in settings.
 
 ## Run it
 
