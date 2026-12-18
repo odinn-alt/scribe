@@ -219,7 +219,7 @@ Its lifetime is on demand, so it holds nothing while Scribe is only open (rules 
 | Event | What happens |
 |---|---|
 | Server starts | Chatterbox is not started (`GET /natural` says `off`) |
-| A natural voice must speak, or the app sends `POST /natural/warm` on play | Started if the card has `SCRIBE_CHATTERBOX_MIN_FREE_MB` free (about 11 s to load); the app shows "Loading voice" while `GET /natural` says `loading` |
+| A natural voice must speak, or the app sends `POST /natural/warm` on play | Starts loading if the card has `SCRIBE_CHATTERBOX_MIN_FREE_MB` free (about 11 s); every request until it is `ready` is read at once by the voice's Kokoro stand-in (`STAND_IN_PACE`, `STAND_IN_GAIN`), and the next request after that by Chatterbox; one request is always one voice |
 | Card too full | Not started; the passage is read by the voice's Kokoro stand-in; checked again after 30 s |
 | Idle for `SCRIBE_VOICE_IDLE_MINUTES` (default 5) with nothing in flight | Stopped (`POST /quit`, then the process tree), memory returned; not restarted until the next speak |
 

@@ -246,13 +246,15 @@ function stopSpeaking() {
   clearTimeout(offerTimer);
 }
 
-// Natural voices (Chatterbox) load only when needed and unload after a few idle minutes, so the
-// first words after a while can take some seconds: say "Loading voice" instead of going quiet.
+// Natural voices (Chatterbox) load only when needed and unload after a few idle minutes. While one
+// loads, its Kokoro stand-in reads; "Loading voice" shows only if nothing is playing yet.
 const natural = { watching: false, readyAt: 0 };
 async function watchNaturalVoice() {
   if (!usePcVoice() || !prefs.pcVoice.startsWith("cb_") || natural.watching || Date.now() - natural.readyAt < 60_000) return;
   natural.watching = true;
+  // While it loads, the voice's Kokoro stand-in reads, so this shows only if nothing is playing yet.
   const show = (on) => {
+    if (on && (state.mode === "reading" || state.mode === "speaking")) on = false;
     ui.status.textContent = on ? "Loading voice" : LABEL[state.mode];
     ui.status.className = on ? "status loading" : `status ${state.mode}`;
   };

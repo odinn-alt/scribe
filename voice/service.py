@@ -91,6 +91,8 @@ CLIPS = HERE / "clips"
 CLIP_TYPES = (".wav", ".mp3", ".flac", ".ogg", ".m4a")
 # Natural voices built in: made from a Kokoro voice reading a short passage, which Chatterbox copies.
 NATURAL = {"cb_george": ("George (natural)", "bm_george")}
+STAND_IN_PACE = 0.965  # Chatterbox's George reads about 3.5% slower than Kokoro's
+STAND_IN_GAIN = 1.1    # and about 1 dB louder
 REF_TEXT = ("There is a road that runs north out of the valley, past the old stone mill and the river where we "
             "used to fish as boys. Walk it slowly in the evening, and you will hear the wind in the pines.")
 
@@ -204,14 +206,20 @@ class Natural:
             self.life.begin()
             try:
                 self.ensure()
+            except GpuBusy:
+                self.slow_until = time.time() + 30  # card full: look again in half a minute
             except Exception:
                 pass
             finally:
                 self.life.end()
-        if self.life.state == "off":
+                self.warming = False
+        if self.life.state == "off" and not self.warming and time.time() >= self.slow_until:
+            self.warming = True
             threading.Thread(target=run, daemon=True).start()
         else:
             self.life.touch()
+
+    warming = False
 
     def stop(self, why):
         """Stops Chatterbox and its child process, giving its memory back."""
@@ -277,7 +285,18 @@ class Natural:
         return str(f)
 
     def stand_in(self, voice):
-        return NATURAL.get(voice, ("", "af_heart"))[1]
+        """The Kokoro voice that reads for a natural voice while it loads or cannot run: for George,
+        Kokoro's George, which a voice-fingerprint comparison (Chatterbox's own voice encoder)
+        found closest to Chatterbox's George (0.956 of 1, ahead of every blend tried)."""
+        base = NATURAL.get(voice, ("", "af_heart"))[1]
+        return base, "en-gb" if base[0] == "b" else "en-us"
+
+    def read_with_stand_in(self, text, voice, speed):
+        """Matched to the natural voice's pace (Chatterbox's George is about 3.5% slower) and
+        loudness (about 1 dB louder), so the change over is as smooth as possible."""
+        base, lang = self.stand_in(voice)
+        samples, rate = self.engines.kokoro.create(text, voice=base, speed=max(0.5, speed * STAND_IN_PACE), lang=lang)
+        return samples * STAND_IN_GAIN, rate
 
     slow_until = 0.0
 
@@ -353,8 +372,16 @@ class Engines:
         ref = None
         if voice.startswith("cb_") and self.natural:
             ref = self.natural.clip(voice)
+        natural_ready = False
         if ref:
             lang = None
+            # Cold start: Chatterbox takes about 11 s to load and 9 s more for the first passage.
+            # Rather than wait, start loading it and read this request in the stand-in; whichever
+            # passage is asked for after it is ready is read by Chatterbox. One whole request
+            # (a passage, or a sentence of an answer) is always in one voice.
+            natural_ready = self.natural.life.state == "ready"
+            if not natural_ready and any(str(s.get("text", "")).strip() not in ("", "[hum]") for s in segments):
+                self.natural.warm()
         elif voice in self.blends:
             lang = "en-gb" if BLENDS[voice][1][0][0][0] == "b" else "en-us"
             voice = self.blends[voice]
@@ -370,6 +397,10 @@ class Engines:
                 pause = max(0, min(5000, int(seg.get("pause") or 0)))
                 if text == "[hum]":
                     samples = hum(rate, os.environ.get("SCRIBE_HUM", "om"))
+                elif text and ref and not natural_ready:
+                    # Still loading (or the card is full): read now in the stand-in, don't wait.
+                    samples, rate = self.natural.read_with_stand_in(respell(text), voice, speed)
+                    samples = trim(samples, rate)
                 elif text and ref:
                     try:
                         samples, rate = self.natural.speak(respell(text), ref)
@@ -377,7 +408,7 @@ class Engines:
                     except Exception as e:
                         # Keep reading in a Kokoro voice rather than going silent.
                         print(f"Chatterbox failed ({e}); reading this part with Kokoro", flush=True)
-                        samples, rate = self.kokoro.create(respell(text), voice=self.natural.stand_in(voice), speed=speed, lang="en-us")
+                        samples, rate = self.natural.read_with_stand_in(respell(text), voice, speed)
                     samples = trim(samples, rate)
                 elif text:
                     samples, rate = self.kokoro.create(respell(text), voice=voice, speed=speed, lang=lang)

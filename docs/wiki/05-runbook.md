@@ -187,9 +187,12 @@ no music) and reopen the voice list; the file name becomes the voice's name. Use
 have the right to use: your own, someone who agreed, or a public domain recording (LibriVox).
 Chatterbox is loaded only when a natural voice has to speak (you press play, or an answer is
 read aloud) and unloaded after `SCRIBE_VOICE_IDLE_MINUTES` (default 5) with nothing spoken; it is
-not started with the server and never restarted while idle. Loading takes about 11 s, so after a
-break the first words come about 20 s after you press play, with "Loading voice" in the status
-line meanwhile; after that each passage is ready well before the previous one ends. While loaded
+not started with the server and never restarted while idle. Loading takes about 11 s; meanwhile
+the voice's Kokoro stand-in reads (for George, Kokoro's George, matched to Chatterbox's pace and
+loudness), so the first words come about 2 s after you press play and the voice changes once,
+at the first passage asked for after Chatterbox is ready. "Loading voice" shows in the status
+line only if nothing is playing yet. After that each passage is ready well before the previous
+one ends. While loaded
 it uses about 4 GB of graphics memory and almost no RAM (it hands its idle pages back to Windows
 after each passage). It is not started at all if the graphics card has less than
 `SCRIBE_CHATTERBOX_MIN_FREE_MB` (default 4500) free, for example while a large Ollama model is
