@@ -81,7 +81,9 @@ voice/chatterbox/.venv/Scripts/python.exe -m pip install "numpy>=2.0.0" librosa=
 pip then warns about torch and gradio, which is expected.
 
 **Check:** after step 5, the voice list in the app starts with "George (natural)", and
-`curl http://127.0.0.1:8145/health` prints `"device": "cuda"`.
+`curl http://127.0.0.1:8142/natural` says `"state": "off"` (it loads only when needed). Pick
+George and press play: the status line shows "Loading voice" for about 20 s, then he reads, and
+the same curl says `"ready"`. Five minutes after you stop, it says `"off"` again.
 
 ## 4. Tests
 
@@ -89,7 +91,7 @@ pip then warns about torch and gradio, which is expected.
 npm test
 ```
 
-**Check:** `pass 52`, `fail 0`.
+**Check:** `pass 53`, `fail 0`.
 
 ## 5. Run
 

@@ -1,26 +1,47 @@
 """Scribe's natural voices: Chatterbox on the graphics card, copying a voice from a short clip.
 
 Runs in its own environment (voice/chatterbox/.venv: PyTorch for the graphics card, chatterbox-tts),
-because it needs a different PyTorch from Kokoro's. The voice service (voice/service.py) starts it
-and forwards Chatterbox voices to it; it is never reached from outside this computer.
+because it needs a different PyTorch from Kokoro's. The voice service (voice/service.py) starts it only
+when a natural voice must speak, stops it (POST /quit) after a few idle minutes, and forwards
+Chatterbox voices to it; it is never reached from outside this computer.
 
     voice/chatterbox/.venv/Scripts/python voice/chatterbox_service.py     serve on 127.0.0.1:8145
 
 Endpoints:
     GET  /health
+    POST /quit   exit now (the voice service unloads it when idle)
     POST /speak  {"text", "ref": path to a voice clip, "exaggeration"} -> 16-bit mono PCM, 24 kHz
 """
 import argparse
 import json
 import os
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+# Load only the graphics-card code actually used: without this, starting CUDA alone takes about
+# 3.9 GB of RAM (6.2 GB reserved); with it 0.65 GB (1.9 GB). Must be set before torch loads.
+os.environ.setdefault("CUDA_MODULE_LOADING", "LAZY")
 # Once the model is downloaded (the first run), load it without asking the internet for updates.
 _hub = os.path.join(os.environ.get("HF_HOME", os.path.join(os.path.expanduser("~"), ".cache", "huggingface")), "hub")
 if os.path.isdir(os.path.join(_hub, "models--ResembleAI--chatterbox")):
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
+
+
+def trim_ram():
+    """Hands this process's idle pages back to Windows. The model lives on the graphics card;
+    what stays in RAM after loading or speaking is mostly start-up and scratch memory that is not
+    touched again (measured: 1.8 to 4 GB down to 0, and the next passage brings back about
+    0.14 GB at the same speed). No effect on other systems."""
+    if os.name != "nt":
+        return
+    import ctypes
+    from ctypes import wintypes
+    k, p = ctypes.windll.kernel32, ctypes.windll.psapi
+    k.GetCurrentProcess.restype = wintypes.HANDLE
+    p.EmptyWorkingSet.argtypes = [wintypes.HANDLE]
+    p.EmptyWorkingSet(k.GetCurrentProcess())
 
 
 class Engine:
@@ -29,6 +50,10 @@ class Engine:
         from chatterbox.tts import ChatterboxTTS
         device = "cuda" if torch.cuda.is_available() else "cpu"
         self.model = ChatterboxTTS.from_pretrained(device=device)
+        # The weights were read into system memory on their way to the graphics card; let them go.
+        import gc
+        gc.collect()
+        trim_ram()
         self.lock = threading.Lock()
         self.ref = None
         self.device = device
@@ -78,6 +103,11 @@ def make_handler(engine):
             self.send(404, {"error": "not found"})
 
         def do_POST(self):
+            if self.path == "/quit":
+                # The voice service unloads Scribe's natural voice when idle: exit, freeing its memory.
+                self.send(200, {"ok": True})
+                threading.Thread(target=lambda: (time.sleep(0.2), os._exit(0)), daemon=True).start()
+                return
             if self.path != "/speak":
                 return self.send(404, {"error": "not found"})
             try:
@@ -91,6 +121,8 @@ def make_handler(engine):
                 ex = min(1.0, max(0.25, float(req.get("exaggeration") or 0.4)))
                 pcm, rate = engine.speak(text, ref, ex)
                 self.send(200, pcm, "application/octet-stream", {"X-Rate": str(rate)})
+                with engine.lock:
+                    trim_ram()
             except Exception as e:
                 self.send(500, {"error": str(e)})
 

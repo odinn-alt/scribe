@@ -20,6 +20,9 @@ import time
 import urllib.request
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lifecycle import MIN_FREE_MB_DEFAULT, Lifecycle, idle_seconds, room_to_start  # noqa: E402
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -117,10 +120,28 @@ def stretch(samples, rate, speed):
 stretch.filter = None
 
 
+class GpuBusy(RuntimeError):
+    pass
+
+
+def gpu_free_mb():
+    """Free graphics memory in MB from nvidia-smi, or None if it cannot be read."""
+    import subprocess
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=5).stdout
+        return int(out.split()[0])
+    except Exception:
+        return None
+
+
 class Natural:
-    """Chatterbox voices: a second service in its own environment (voice/chatterbox_service.py),
-    started here and kept warm. Each voice is a clip it copies: the built-in ones above, plus any
-    audio file dropped into voice/clips/ (its file name is the voice's name)."""
+    """Chatterbox voices: a second service in its own environment (voice/chatterbox_service.py).
+    It is started only when a natural voice has to speak (or the app hints that it soon will), and
+    stopped again after SCRIBE_VOICE_IDLE_MINUTES (default 5) with nothing spoken, giving its
+    memory back; it is never restarted while idle. The rules are in voice/lifecycle.py.
+    Each voice is a clip it copies: the built-in ones above, plus any audio file dropped into
+    voice/clips/ (its file name is the voice's name)."""
 
     @staticmethod
     def available():
@@ -131,8 +152,14 @@ class Natural:
         self.url = f"http://127.0.0.1:{os.environ.get('SCRIBE_CHATTERBOX_PORT', 8145)}"
         self.proc = None
         self.start_lock = threading.Lock()
+        self.life = Lifecycle(idle_seconds(os.environ))
+        try:
+            self.need_mb = int(os.environ.get("SCRIBE_CHATTERBOX_MIN_FREE_MB", MIN_FREE_MB_DEFAULT))
+        except ValueError:
+            self.need_mb = MIN_FREE_MB_DEFAULT
+        self.note = ""  # why it is not loaded, for the app
         CLIPS.mkdir(exist_ok=True)
-        threading.Thread(target=self.ensure, daemon=True).start()  # load it now, not at the first passage
+        threading.Thread(target=self.reaper, daemon=True).start()
 
     def up(self):
         try:
@@ -142,19 +169,83 @@ class Natural:
             return False
 
     def ensure(self):
+        """Starts Chatterbox if it is not running and waits until it is ready."""
         import subprocess
         with self.start_lock:
-            if self.up():
+            if self.proc is not None and self.proc.poll() is None and self.life.state == "ready" and self.up():
                 return True
             if self.proc is None or self.proc.poll() is not None:
+                if self.up():  # one started some other way: use it, but it is not ours to stop
+                    self.life.ready()
+                    return True
+                free = gpu_free_mb()
+                if not room_to_start(free, self.need_mb):
+                    self.note = f"graphics card full ({free} MB free)"
+                    raise GpuBusy(self.note)
+                self.note = ""
+                self.life.loading()
+                print("Loading the natural voice (Chatterbox)", flush=True)
                 self.proc = subprocess.Popen([str(CHATTERBOX_PY), str(HERE / "chatterbox_service.py")])
             for _ in range(240):
                 if self.up():
+                    self.life.ready()
+                    print(f"Natural voice ready in {self.life.load_seconds} s", flush=True)
                     return True
                 if self.proc.poll() is not None:
+                    self.life.stopped()
                     return False
                 time.sleep(0.5)
+            self.stop("did not start in 2 minutes")
             return False
+
+    def warm(self):
+        """The app expects to speak soon (play pressed with a natural voice): load in the background."""
+        def run():
+            self.life.begin()
+            try:
+                self.ensure()
+            except Exception:
+                pass
+            finally:
+                self.life.end()
+        if self.life.state == "off":
+            threading.Thread(target=run, daemon=True).start()
+        else:
+            self.life.touch()
+
+    def stop(self, why):
+        """Stops Chatterbox and its child process, giving its memory back."""
+        import subprocess
+        with self.start_lock:
+            proc, self.proc = self.proc, None
+            if proc is not None and proc.poll() is None:
+                try:
+                    urllib.request.urlopen(urllib.request.Request(self.url + "/quit", data=b"{}"), timeout=3).close()
+                except Exception:
+                    pass
+                try:
+                    proc.wait(timeout=10)
+                except Exception:
+                    # A Windows venv's python.exe runs the real interpreter as a child: stop the tree.
+                    if os.name == "nt":
+                        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+                    else:
+                        proc.kill()
+            self.life.stopped()
+            print(f"Natural voice unloaded ({why})", flush=True)
+
+    def reaper(self):
+        while True:
+            time.sleep(10)
+            if self.proc is not None and self.proc.poll() is not None:
+                self.proc = None
+                self.life.stopped()
+            if self.proc is not None and self.life.should_unload():
+                self.stop(f"idle {round(self.life.idle_for() / 60, 1)} min")
+
+    def status(self):
+        return {"state": self.life.state, "idleMinutes": round(self.life.idle_s / 60, 2),
+                "loadSeconds": self.life.load_seconds, "note": self.note}
 
     def voices(self):
         for vid, (name, base) in NATURAL.items():
@@ -197,14 +288,23 @@ class Natural:
         import numpy as np
         if time.time() < self.slow_until:
             raise RuntimeError("the graphics card is busy")
-        if not self.ensure():
-            raise RuntimeError("the Chatterbox service did not start")
-        t0 = time.time()
-        req = urllib.request.Request(self.url + "/speak", data=json.dumps({"text": text, "ref": ref}).encode(),
-                                     headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=120) as r:
-            rate = int(r.headers.get("X-Rate", 24000))
-            pcm = r.read()
+        self.life.begin()
+        try:
+            try:
+                ok = self.ensure()
+            except GpuBusy:
+                self.slow_until = time.time() + 30  # look again in half a minute, not every passage
+                raise
+            if not ok:
+                raise RuntimeError("the Chatterbox service did not start")
+            t0 = time.time()
+            req = urllib.request.Request(self.url + "/speak", data=json.dumps({"text": text, "ref": ref}).encode(),
+                                         headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=120) as r:
+                rate = int(r.headers.get("X-Rate", 24000))
+                pcm = r.read()
+        finally:
+            self.life.end()
         samples = np.frombuffer(pcm, "<i2").astype(np.float32) / 32768
         if time.time() - t0 > 1.5 * max(1.0, len(samples) / rate):
             self.slow_until = time.time() + 120
@@ -380,11 +480,18 @@ def make_handler(engines):
                 return self.send(200, {"ok": True})
             if path == "/voices":
                 return self.send(200, engines.voices())
+            if path == "/natural":
+                return self.send(200, engines.natural.status() if engines.natural else {"state": "unavailable"})
             self.send(404, {"error": "not found"})
 
         def do_POST(self):
             url = urlparse(self.path)
             try:
+                if url.path == "/natural/warm":
+                    self.body()
+                    if engines.natural:
+                        engines.natural.warm()
+                    return self.send(200, engines.natural.status() if engines.natural else {"state": "unavailable"})
                 if url.path == "/tts":
                     req = json.loads(self.body() or b"{}")
                     segments = req.get("segments") or [{"text": req.get("text", ""), "pause": 0}]

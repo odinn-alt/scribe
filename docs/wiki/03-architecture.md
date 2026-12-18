@@ -208,11 +208,26 @@ plays; Whisper `small.en` turns a 4 second phrase into text in under a second.
 
 Natural voices (optional) come from Chatterbox, which needs the graphics card: a second service,
 `voice/chatterbox_service.py` on 127.0.0.1:8145, in its own environment because it needs a newer
-PyTorch than anything Kokoro uses. `voice/service.py` starts it, lists its voices (ids `cb_...`)
+PyTorch than anything Kokoro uses. `voice/service.py` lists its voices (ids `cb_...`)
 and sends their text to it; each voice is a clip it copies (built-in ones are made once from a
 Kokoro voice into `voice/clips/_<name>.wav`). On an RTX 5070 Ti it makes about 18 s of reading in
-6 to 7 s with about 4 GB of graphics memory. When another program fills the card it answers 503
-and that passage is read by the voice's Kokoro stand-in, so reading never stops.
+6 to 7 s with about 4 GB of graphics memory.
+
+Its lifetime is on demand, so it holds nothing while Scribe is only open (rules in
+`voice/lifecycle.py`, tested by `tests/voice_lifecycle_test.py`):
+
+| Event | What happens |
+|---|---|
+| Server starts | Chatterbox is not started (`GET /natural` says `off`) |
+| A natural voice must speak, or the app sends `POST /natural/warm` on play | Started if the card has `SCRIBE_CHATTERBOX_MIN_FREE_MB` free (about 11 s to load); the app shows "Loading voice" while `GET /natural` says `loading` |
+| Card too full | Not started; the passage is read by the voice's Kokoro stand-in; checked again after 30 s |
+| Idle for `SCRIBE_VOICE_IDLE_MINUTES` (default 5) with nothing in flight | Stopped (`POST /quit`, then the process tree), memory returned; not restarted until the next speak |
+
+Memory: starting CUDA normally takes about 3.9 GB of RAM before any model loads; with
+`CUDA_MODULE_LOADING=LAZY` it is about 0.65 GB, and after loading and after each passage the
+service empties its working set (Windows), so while loaded it holds about 0.01 GB of RAM. Its
+reserved (private) memory stays high, 10 to 16 GB, but that is address space backed by the page
+file, not RAM in use, and it goes when the voice unloads.
 
 - Speaking: each passage is requested when it is queued, one passage ahead, so the next one is
   ready when the current one ends (about 8 ms apart). The highlight follows the audio's position.

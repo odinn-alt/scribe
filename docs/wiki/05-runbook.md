@@ -185,11 +185,20 @@ by naming two or more voices with weights that add up to 1. Restart the voice se
 To add a voice, drop in 10 to 20 seconds of one person reading calmly (WAV, MP3, FLAC, OGG or M4A,
 no music) and reopen the voice list; the file name becomes the voice's name. Use only voices you
 have the right to use: your own, someone who agreed, or a public domain recording (LibriVox).
-The voice service starts `voice/chatterbox_service.py` (port 8145) and keeps it loaded (about 4 GB
-of graphics memory). The speed slider works by stretching the audio without changing its pitch (ffmpeg's Rubber Band filter, or atempo). If the graphics card is
-full (another program's model in Ollama, for example), Chatterbox turns the job down and that
-part is read in a Kokoro voice instead (George's stand-in is Kokoro's George); after a slow
-passage it waits two minutes before trying again. `SCRIBE_CHATTERBOX=off` in `.env` turns it off.
+Chatterbox is loaded only when a natural voice has to speak (you press play, or an answer is
+read aloud) and unloaded after `SCRIBE_VOICE_IDLE_MINUTES` (default 5) with nothing spoken; it is
+not started with the server and never restarted while idle. Loading takes about 11 s, so after a
+break the first words come about 20 s after you press play, with "Loading voice" in the status
+line meanwhile; after that each passage is ready well before the previous one ends. While loaded
+it uses about 4 GB of graphics memory and almost no RAM (it hands its idle pages back to Windows
+after each passage). It is not started at all if the graphics card has less than
+`SCRIBE_CHATTERBOX_MIN_FREE_MB` (default 4500) free, for example while a large Ollama model is
+loaded: the voice's Kokoro stand-in reads instead (George's is Kokoro's George), and it looks
+again half a minute later. Check its state with `curl http://127.0.0.1:8142/natural`.
+`SCRIBE_CHATTERBOX=off` in `.env` turns natural voices off.
+
+The speed slider works for natural voices by stretching the audio without changing its pitch
+(ffmpeg's Rubber Band filter, or atempo).
 
 Verse texts are voiced a few sentences at a time (about 300 characters, `FLOW_CHARS` in
 `app/narration.js`), so the voice's rhythm carries across verses instead of starting fresh at each one.

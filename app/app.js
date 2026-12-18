@@ -246,6 +246,30 @@ function stopSpeaking() {
   clearTimeout(offerTimer);
 }
 
+// Natural voices (Chatterbox) load only when needed and unload after a few idle minutes, so the
+// first words after a while can take some seconds: say "Loading voice" instead of going quiet.
+const natural = { watching: false, readyAt: 0 };
+async function watchNaturalVoice() {
+  if (!usePcVoice() || !prefs.pcVoice.startsWith("cb_") || natural.watching || Date.now() - natural.readyAt < 60_000) return;
+  natural.watching = true;
+  const show = (on) => {
+    ui.status.textContent = on ? "Loading voice" : LABEL[state.mode];
+    ui.status.className = on ? "status loading" : `status ${state.mode}`;
+  };
+  try {
+    let s = await fetch("api/voice/natural/warm", { method: "POST" }).then((r) => r.json());
+    for (let i = 0; i < 180 && (s.state === "loading" || (s.state === "off" && !s.note)); i++) {
+      show(true);
+      await new Promise((r) => setTimeout(r, 1000));
+      s = await fetch("api/voice/natural").then((r) => r.json());
+    }
+    if (s.state === "ready") natural.readyAt = Date.now();
+  } catch { /* the reading itself reports problems */ } finally {
+    natural.watching = false;
+    show(false);
+  }
+}
+
 // Queues speech: plain text, or narration segments [{ text, pause }] (PC voices honour the pauses).
 // PC voices report the playback position (ontime); phone voices report word boundaries, if any.
 function enqueue(what, { onstart, ontime, onboundary, onend } = {}) {
@@ -253,6 +277,7 @@ function enqueue(what, { onstart, ontime, onboundary, onend } = {}) {
   const segments = typeof what === "string" ? [{ text: what, pause: 0 }] : what;
   const plain = segments.map((s) => s.text).join(" ");
   if (usePcVoice()) {
+    watchNaturalVoice();
     pc.speaker.enqueue({ segments: segments.map(({ text, pause }) => ({ text, pause })) }, { voice: prefs.pcVoice, speed: prefs.rate }, {
       onstart: () => { if (token === state.token) { state.spoken = plain; onstart?.(); } },
       ontime: (ms, marks) => { if (token === state.token) ontime?.(ms, marks); },

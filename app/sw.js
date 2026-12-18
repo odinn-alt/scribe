@@ -1,5 +1,5 @@
 // Caches the app shell so it opens fast. API calls always go to the network.
-const CACHE = "scribe-v16";
+const CACHE = "scribe-v17";
 const SHELL = ["./", "index.html", "style.css", "app.js", "intent.js", "voice.js", "narration.js", "review.html", "review.js", "review.css", "notes.js", "icon.svg", "icon-192.png", "icon-512.png", "icon-maskable.png", "manifest.webmanifest"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))));
 self.addEventListener("activate", (e) => e.waitUntil(
