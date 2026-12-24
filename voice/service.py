@@ -3,6 +3,10 @@
     python voice/service.py --setup     download the models into voice/models (about 800 MB)
     python voice/service.py             serve on 127.0.0.1:8142 (the Scribe server starts it for you)
 
+The Scribe server starts it when the app first asks for a voice. It exits by itself after
+SCRIBE_VOICE_SERVICE_IDLE_MINUTES (default 10) with no requests, giving its memory back, and the
+server starts it again on the next request.
+
 Endpoints (the Scribe server forwards /api/voice/* here):
     GET  /health    {"ok": true}
     GET  /voices    [{"id", "name", "accent", "gender", "best"}]
@@ -22,7 +26,7 @@ import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lifecycle import MIN_FREE_MB_DEFAULT, Lifecycle, idle_seconds, room_to_start  # noqa: E402
+from lifecycle import MIN_FREE_MB_DEFAULT, Lifecycle, idle_seconds, room_to_start, service_idle_seconds  # noqa: E402
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -483,10 +487,28 @@ def trim(samples, rate, floor=0.01, keep_ms=40):
     return samples[max(0, loud[0] - keep): min(len(samples), loud[-1] + keep)]
 
 
-def make_handler(engines):
+def make_handler(engines, life=None):
+    life = life or Lifecycle()
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
             pass
+
+        def handle_one_request(self):
+            # Every request but the server's own health check counts as use and holds off the idle exit.
+            self._counted = False
+            try:
+                super().handle_one_request()
+            finally:
+                if self._counted:
+                    life.end()
+
+        def parse_request(self):
+            ok = super().parse_request()
+            if ok and urlparse(self.path).path != "/health":
+                life.begin()
+                self._counted = True
+            return ok
 
         def send(self, code, body, ctype="application/json", headers=None):
             if not isinstance(body, bytes):
@@ -553,10 +575,27 @@ def main():
         return setup()
     if not (MODELS / KOKORO_FILES[0]).exists():
         sys.exit("Models missing. Run: python voice/service.py --setup")
+    t0 = time.time()
     engines = Engines()
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(engines))
-    print(f"Voice service on 127.0.0.1:{args.port} (Kokoro, Whisper {WHISPER})", flush=True)
+    life = Lifecycle(service_idle_seconds(os.environ) or 0)
+    life.ready()
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(engines, life))
+    print(f"Voice service on 127.0.0.1:{args.port} (Kokoro, Whisper {WHISPER}), ready in {time.time() - t0:.1f} s", flush=True)
+    if service_idle_seconds(os.environ):
+        threading.Thread(target=exit_when_idle, args=(engines, life), daemon=True).start()
     server.serve_forever()
+
+
+def exit_when_idle(engines, life):
+    """Exits the whole service after the idle time with no requests, so Kokoro and Whisper give
+    their memory back (freeing them inside a running Python does not reliably return it). The
+    Scribe server starts the service again on the next request."""
+    while True:
+        time.sleep(10)
+        natural_busy = engines.natural is not None and engines.natural.life.state != "off"
+        if life.should_unload() and not natural_busy:
+            print(f"Voice service idle {round(life.idle_for() / 60, 1)} min; exiting to free memory", flush=True)
+            os._exit(0)
 
 
 if __name__ == "__main__":

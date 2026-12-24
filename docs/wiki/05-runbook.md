@@ -231,6 +231,7 @@ model, key.
 | Reading sounds robotic | Settings (gear): pick another voice (tap to hear it), pace 0.9 to 1.0. Phone voices come from the phone's text-to-speech app |
 | "Voice control is off: Microphone permission is off" | Chrome: the lock icon, Permissions, Microphone, Allow; then reload |
 | "voice service not running" or only phone voices in Settings | Walkthrough step 3b, then restart `npm start` |
+| First voice takes a couple of seconds after a break | Normal: the voice service exits after `SCRIBE_VOICE_SERVICE_IDLE_MINUTES` (default 10) idle to free its memory and starts again on the next request. `0` keeps it running |
 | Reading pauses for a moment and carries on | The mic heard noise; Scribe held the reading, Whisper found no words, so it went on. Earbuds help |
 | Narration too quick or too slow | Settings: Pace (0.85 to 0.95 suits most voices) and Pauses (longer for a slower, more deliberate reading) |
 | A note was filed wrong | The ledger is plain Markdown; edit the chapter file by hand |

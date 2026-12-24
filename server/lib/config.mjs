@@ -40,7 +40,7 @@ export const config = {
   pdftotext: env.SCRIBE_PDFTOTEXT || ["C:/Program Files/Git/mingw64/bin/pdftotext.exe"].find((f) => fs.existsSync(f)) || "pdftotext",
   // Kokoro (reading voice) and Whisper (listening) on this computer; see voice/service.py.
   voice: {
-    mode: env.SCRIBE_VOICE || "on", // "on" starts voice/service.py with the server; "off" uses the phone's own voice
+    mode: env.SCRIBE_VOICE || "on", // "on" starts voice/service.py on the first voice request; "always" with the server; "off" uses the phone's own voice
     url: env.SCRIBE_VOICE_URL || `http://127.0.0.1:${env.SCRIBE_VOICE_PORT || 8142}`,
   },
   // Study guides: a large local model, run only while nobody is listening (see guideJobs).

@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "voice"))
-from lifecycle import Lifecycle, idle_seconds, room_to_start  # noqa: E402
+from lifecycle import Lifecycle, idle_seconds, room_to_start, service_idle_seconds  # noqa: E402
 
 
 class Clock:
@@ -85,6 +85,13 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(idle_seconds({"SCRIBE_VOICE_IDLE_MINUTES": "0.5"}), 30)
         self.assertEqual(idle_seconds({"SCRIBE_VOICE_IDLE_MINUTES": "0"}), 6)  # never instantly
         self.assertEqual(idle_seconds({"SCRIBE_VOICE_IDLE_MINUTES": "soon"}), 300)
+
+    def test_voice_service_idle_setting(self):
+        self.assertEqual(service_idle_seconds({}), 600)
+        self.assertEqual(service_idle_seconds({"SCRIBE_VOICE_SERVICE_IDLE_MINUTES": "20"}), 1200)
+        self.assertIsNone(service_idle_seconds({"SCRIBE_VOICE_SERVICE_IDLE_MINUTES": "0"}))  # keep running
+        self.assertEqual(service_idle_seconds({"SCRIBE_VOICE_SERVICE_IDLE_MINUTES": "0.1"}), 60)  # at least a minute
+        self.assertEqual(service_idle_seconds({"SCRIBE_VOICE_SERVICE_IDLE_MINUTES": "later"}), 600)
 
     def test_room_on_the_graphics_card(self):
         self.assertTrue(room_to_start(None))  # unknown: try

@@ -100,7 +100,7 @@ npm test
 npm start
 ```
 
-**Check:** it prints `Scribe on http://127.0.0.1:8140` and, with step 3b done, `Voice service on 127.0.0.1:8142`. Open http://localhost:8140: Genesis 1:1 shows,
+**Check:** it prints `Scribe on http://127.0.0.1:8140`. With step 3b done, opening the page starts the voice service and the log adds `Voice service on 127.0.0.1:8142`. Open http://localhost:8140: Genesis 1:1 shows,
 and the book list has Old Testament (46) and New Testament (27).
 
 ## 6. First conversation

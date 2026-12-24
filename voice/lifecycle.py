@@ -7,10 +7,15 @@ voice/service.py does the starting and stopping and asks this what to do.
 
 Nothing starts it except a request to speak (or the app's warm-up hint when you press play), so
 it holds no memory while Scribe is only open, and it is never restarted while idle.
+
+The voice service itself (Kokoro and Whisper, about 0.5 GB) uses the same Lifecycle: the Scribe
+server starts it when the app first asks for a voice, and it exits after
+SCRIBE_VOICE_SERVICE_IDLE_MINUTES with no requests, so an idle Scribe holds only the web server.
 """
 import time
 
 IDLE_MINUTES_DEFAULT = 5
+SERVICE_IDLE_MINUTES_DEFAULT = 10
 MIN_FREE_MB_DEFAULT = 4500  # graphics memory Chatterbox needs (about 3.7 GB) plus room to work
 
 
@@ -66,6 +71,19 @@ def idle_seconds(env):
     except ValueError:
         minutes = IDLE_MINUTES_DEFAULT
     return max(6.0, minutes * 60)
+
+
+def service_idle_seconds(env):
+    """SCRIBE_VOICE_SERVICE_IDLE_MINUTES (default 10): how long the voice service waits with no
+    requests before it exits. 0 keeps it running. Never shorter than a minute. It also waits while
+    the natural voice is loaded (voice/service.py checks), so Chatterbox always unloads first."""
+    try:
+        minutes = float(env.get("SCRIBE_VOICE_SERVICE_IDLE_MINUTES", SERVICE_IDLE_MINUTES_DEFAULT))
+    except ValueError:
+        minutes = SERVICE_IDLE_MINUTES_DEFAULT
+    if minutes <= 0:
+        return None
+    return max(60.0, minutes * 60)
 
 
 def room_to_start(free_mb, need_mb=MIN_FREE_MB_DEFAULT):

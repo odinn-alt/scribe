@@ -325,30 +325,83 @@ function serveStatic(res, urlPath) {
   fs.createReadStream(file).pipe(res);
 }
 
-// Forwards /api/voice/* to the voice service, streaming both ways (audio is large).
-function proxyVoice(req, res, url) {
-  const target = new URL(url.pathname.slice("/api/voice".length) + url.search, config.voice.url);
-  const up = http.request(target, { method: req.method, headers: { "content-type": req.headers["content-type"] || "application/json",
-    ...(req.headers["content-length"] ? { "content-length": req.headers["content-length"] } : {}) } }, (vr) => {
-    res.writeHead(vr.statusCode, { "content-type": vr.headers["content-type"] || "application/json", "cache-control": "no-store",
-      ...(vr.headers["x-scribe-marks"] ? { "x-scribe-marks": vr.headers["x-scribe-marks"] } : {}),
-      ...(vr.headers["content-length"] ? { "content-length": vr.headers["content-length"] } : {}) });
-    vr.pipe(res);
-  });
-  up.on("error", () => { if (!res.headersSent) send(res, 503, { error: "voice service not running" }); else res.end(); });
-  req.pipe(up);
+// The voice service (voice/service.py: Kokoro and Whisper, about 0.5 GB) starts when the app first
+// asks for a voice and exits by itself after SCRIBE_VOICE_SERVICE_IDLE_MINUTES with no requests,
+// so an idle Scribe holds only this server. SCRIBE_VOICE=always starts it with the server; off never.
+const VOICE_PY = path.join(ROOT, "voice", ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
+const voice = { child: null, starting: null, hooked: false, noted: false };
+const voiceUp = () => fetch(new URL("/health", config.voice.url), { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false);
+
+// Resolves true once the voice service answers, starting it if needed. Requests that arrive while
+// it loads all wait on the same start.
+export function ensureVoice() {
+  if (config.voice.mode === "off") return Promise.resolve(false);
+  voice.starting ||= (async () => {
+    if (await voiceUp()) return true;
+    if (!fs.existsSync(VOICE_PY)) {
+      if (!voice.noted) console.log("Voice: phone voices only (set up voice/ for Kokoro and Whisper, see the runbook)");
+      voice.noted = true;
+      return false;
+    }
+    if (!voice.child) {
+      console.log("Voice: starting the voice service");
+      const child = spawn(VOICE_PY, [path.join(ROOT, "voice", "service.py")], { stdio: ["ignore", "inherit", "inherit"] });
+      voice.child = child;
+      child.on("exit", (code) => {
+        if (voice.child === child) voice.child = null;
+        if (code) console.error(`Voice service stopped (exit ${code}); it starts again on the next request`);
+      });
+      if (!voice.hooked) {
+        voice.hooked = true;
+        for (const sig of ["SIGINT", "SIGTERM", "exit"]) process.once(sig, () => { voice.child?.kill(); if (sig !== "exit") process.exit(0); });
+      }
+    }
+    for (let i = 0; i < 240 && voice.child; i++) {
+      if (await voiceUp()) return true;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    return voiceUp();
+  })().finally(() => { voice.starting = null; });
+  return voice.starting;
 }
 
-// Starts voice/service.py if its environment is set up. Restarts it if it stops.
-async function startVoice() {
-  if (config.voice.mode === "off") return;
-  const running = await fetch(new URL("/health", config.voice.url)).then((r) => r.ok, () => false);
-  if (running) return console.log(`Voice: using the service already running at ${config.voice.url}`);
-  const py = path.join(ROOT, "voice", ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
-  if (!fs.existsSync(py)) return console.log("Voice: phone voices only (set up voice/ for Kokoro and Whisper, see the runbook)");
-  const child = spawn(py, [path.join(ROOT, "voice", "service.py")], { stdio: ["ignore", "inherit", "inherit"] });
-  child.on("exit", (code) => { if (code !== null && code !== 0) { console.error("Voice service stopped, restarting in 5 s"); setTimeout(startVoice, 5000); } });
-  for (const sig of ["SIGINT", "SIGTERM", "exit"]) process.once(sig, () => { child.kill(); if (sig !== "exit") process.exit(0); });
+function readRaw(req, limit = 6_000_000) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on("data", (c) => { size += c.length; if (size > limit) { reject(new Error("too large")); req.destroy(); } else chunks.push(c); });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+
+// Forwards /api/voice/* to the voice service, starting it first if it is not running. The reply
+// streams (audio is large). If the service exits just as a request arrives, it is started again
+// and the request is sent once more.
+async function proxyVoice(req, res, url) {
+  const target = new URL(url.pathname.slice("/api/voice".length) + url.search, config.voice.url);
+  let body;
+  try { body = req.method === "POST" ? await readRaw(req) : null; } catch { return send(res, 413, { error: "too large" }); }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!(await ensureVoice())) return send(res, 503, { error: "voice service not running" });
+    const done = await new Promise((resolve) => {
+      const up = http.request(target, { method: req.method, headers: { "content-type": req.headers["content-type"] || "application/json",
+        ...(body ? { "content-length": body.length } : {}) } }, (vr) => {
+        res.writeHead(vr.statusCode, { "content-type": vr.headers["content-type"] || "application/json", "cache-control": "no-store",
+          ...(vr.headers["x-scribe-marks"] ? { "x-scribe-marks": vr.headers["x-scribe-marks"] } : {}),
+          ...(vr.headers["content-length"] ? { "content-length": vr.headers["content-length"] } : {}) });
+        vr.pipe(res);
+        resolve(true);
+      });
+      up.on("error", (e) => {
+        if (res.headersSent) { res.end(); return resolve(true); }
+        resolve(["ECONNREFUSED", "ECONNRESET"].includes(e.code) ? false : (send(res, 503, { error: "voice service not running" }), true));
+      });
+      up.end(body || undefined);
+    });
+    if (done) return;
+  }
+  send(res, 503, { error: "voice service not running" });
 }
 
 export function createServer(tls = null) {
@@ -382,7 +435,7 @@ export function createServer(tls = null) {
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(ROOT, "server", "server.mjs")) {
   const texts = listTexts(config.texts);
   if (!texts.length) console.warn("No texts found. Run: py -3 texts/build_bible.py");
-  startVoice();
+  if (config.voice.mode === "always") ensureVoice();
   jobs.resume();
   abJobs.resume();
   createServer().listen(config.port, config.host, () => {

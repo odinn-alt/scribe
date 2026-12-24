@@ -206,6 +206,16 @@ None.
 so the GPU stays free for the answering model: Kokoro makes speech about 6 times faster than it
 plays; Whisper `small.en` turns a 4 second phrase into text in under a second.
 
+The service itself is on demand too, so an idle Scribe holds only the web server (about 40 MB
+instead of about 0.5 GB). The Scribe server does not start it at launch (`SCRIBE_VOICE=on`): the
+first `/api/voice/*` request starts it and waits for `/health` (about 2 s), and requests that arrive
+meanwhile wait on the same start. The service exits by itself after
+`SCRIBE_VOICE_SERVICE_IDLE_MINUTES` (default 10, `0` keeps it running) with no requests and the
+natural voice off; exiting the process is what reliably returns Kokoro's and Whisper's memory. If
+it exits just as a request comes in, the server starts it again and sends the request once more.
+The app asks for the voice list when it opens, so opening Scribe is what loads it.
+`SCRIBE_VOICE=always` starts it with the server as before.
+
 Natural voices (optional) come from Chatterbox, which needs the graphics card: a second service,
 `voice/chatterbox_service.py` on 127.0.0.1:8145, in its own environment because it needs a newer
 PyTorch than anything Kokoro uses. `voice/service.py` lists its voices (ids `cb_...`)
